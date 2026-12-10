@@ -8,3 +8,6 @@ secrets/
 .DS_Store
 .superpowers/
 .claude/harness-office/
+dist/
+test-results/
+playwright-report/
