@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(rm -rf *)",
+      "Bash(sudo *)",
+      "Bash(git push --force*)",
+      "Bash(git push *--force*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean -f*)",
+      "Bash(curl * | bash*)",
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.production)",
+      "Read(./.env.development)",
+      "Read(./secrets/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Edit(tests/**)",
+      "Edit(.github/workflows/**)",
+      "Bash(npm publish*)",
+      "Bash(prisma migrate deploy*)",
+      "Bash(npx prisma migrate deploy*)",
+      "Bash(pnpm prisma migrate deploy*)"
+    ],
+    "ask": [
+      "Bash(git push *)"
+    ]
+  }
+}

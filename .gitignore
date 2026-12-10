@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.local
+.env.production
+.env.development
+secrets/
+.claude/settings.local.json
+.DS_Store
