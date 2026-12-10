@@ -56,16 +56,22 @@ async function main() {
   const settingsPath = join(root, '.claude/settings.local.json');
   const readJson = (p, d) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return d; } };
   const writeJson = (p, o) => { mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, JSON.stringify(o, null, 2) + '\n'); };
+  // 없으면 {}, 깨졌으면 null — 깨진 파일은 덮어쓰지 않는다
+  const readSettings = () => { try { return JSON.parse(readFileSync(settingsPath, 'utf8')); } catch (e) { return e.code === 'ENOENT' ? {} : null; } };
+  const restore = (prev) => { const cur = readSettings(); if (cur) writeJson(settingsPath, restoreOverride(cur, prev ?? null)); };
   let state = readJson(statePath, {});
 
   if (process.argv[2] === 'restore') {
-    if (!state.overrideSet) return;
-    writeJson(settingsPath, restoreOverride(readJson(settingsPath, {}), state.previous ?? null));
+    if (state.overrideSet) restore(state.previous);
     rmSync(statePath, { force: true });
     return;
   }
 
-  if (state.sessionId !== input.session_id) state = { sessionId: input.session_id, asked: false, overrideSet: false, previous: null };
+  if (state.sessionId !== input.session_id) {
+    if (state.overrideSet) restore(state.previous); // 지난 세션이 compact 없이 끝나 남은 값
+    state = { sessionId: input.session_id, asked: false, overrideSet: false, previous: null };
+    writeJson(statePath, state);
+  }
   const usage = readUsage(readFileSync(input.transcript_path, 'utf8').split('\n'));
   if (!usage) return;
   const pct = contextPercent(usage, Number(process.env.HARNESS_CONTEXT_WINDOW));
@@ -75,7 +81,9 @@ async function main() {
     writeJson(statePath, { ...state, asked: true });
     console.log(JSON.stringify({ decision: 'block', reason: `컨텍스트가 약 ${n}% 찼어요. 사용자에게 지금 /compact 하기를 권하고, 할지 물어보세요.` }));
   } else if (d.action === 'compact') {
-    const r = applyOverride(readJson(settingsPath, {}), d.override);
+    const cur = readSettings();
+    if (!cur) return;
+    const r = applyOverride(cur, d.override);
     writeJson(settingsPath, r.settings);
     writeJson(statePath, { ...state, overrideSet: true, previous: r.previous });
     console.log(JSON.stringify({ decision: 'block', reason: `컨텍스트가 약 ${n}% 찼어요. 다음 요청에서 자동 compact가 돌도록 기준값을 낮췄어요. 사용자에게 한 줄로 알리세요.` }));
