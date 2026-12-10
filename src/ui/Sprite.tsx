@@ -1,0 +1,45 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { clampIn, type Rect } from '../domain/rooms';
+import { ACTIVITY_ICON, type Employee } from '../domain/team';
+import { useWalk } from './useWalk';
+
+export const CELL = 32;
+type P = [number, number];
+const ROLE: Record<Employee['role'], string> = { coordinator: '코디네이터', operator: '오퍼레이터', worker: '워커', advisor: '어드바이저', reviewer: '리뷰어' };
+const at = ([x, y]: P) => ({ left: x * CELL, top: y * CELL });
+
+/** 방 안에서만 끌린다. 3px 미만이면 누르기 */
+export function Item({ p, rect, zoom, className, label, onClick, onDrop, children }: {
+  p: P; rect: Rect; zoom: number; className: string; label: string; onClick?: () => void; onDrop: (p: P) => void; children: ReactNode;
+}) {
+  const [drag, setDrag] = useState<P | null>(null);
+  const moved = useRef(false);
+  const down = (e: React.PointerEvent) => {
+    const [sx, sy] = [e.clientX, e.clientY]; moved.current = false;
+    const to = (ev: PointerEvent): P => { const s = CELL * zoom; return clampIn(rect, [p[0] + (ev.clientX - sx) / s, p[1] + (ev.clientY - sy) / s]); };
+    const move = (ev: PointerEvent) => { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) >= 3) { moved.current = true; setDrag(to(ev)); } };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+      if (moved.current) onDrop(to(ev));
+      setDrag(null);
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
+  return (
+    <button className={className} aria-label={label} style={at(drag ?? p)} onPointerDown={down} onClick={() => { if (!moved.current) onClick?.(); }}>
+      {children}
+    </button>
+  );
+}
+
+export function Sprite({ e, p, rects, mid, speed, onClick }: { e: Employee; p: P; rects: Record<string, Rect>; mid: number; speed: number; onClick: () => void }) {
+  const { pos, done } = useWalk(e.at, p, rects, mid, speed);
+  if (e.leaving && done) return null; // 문 밖으로 나간 뒤 사라진다
+  return (
+    <button data-testid="employee" className={`sprite ${e.role}`} aria-label={`${e.name}, ${ROLE[e.role]}, ${e.status}`} style={at(pos)} onClick={onClick}>
+      {e.activity && <span className="icon">{ACTIVITY_ICON[e.activity]}</span>}
+      <span className="bubble">{e.status}</span>
+      <span className="body" />
+    </button>
+  );
+}

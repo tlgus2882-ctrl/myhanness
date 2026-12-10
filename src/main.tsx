@@ -1,5 +1,7 @@
 import { createRoot } from 'react-dom/client';
-import { Office } from './ui/Office';
+import { App } from './ui/App';
 import { MockOfficeApi } from './adapters/mock/MockOfficeApi';
 
-createRoot(document.getElementById('root')!).render(<Office api={new MockOfficeApi()} />);
+const api = new MockOfficeApi();
+api.start();
+createRoot(document.getElementById('root')!).render(<App api={api} />);

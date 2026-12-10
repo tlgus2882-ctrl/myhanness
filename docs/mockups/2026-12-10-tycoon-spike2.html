@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>하네스 오피스 — 시험판 2</title>
+<meta name="claude:search" content="AI 에이전트 팀을 도트 그림 사무실의 직원으로 보여 주는 경영 시뮬레이션풍 화면 시험판입니다. 결재함 우체통에서 카드를 골라 시작 설정을 하고, 직원을 눌러 모델과 도구를 바꾸고, 아래 건설 메뉴에서 도구 가구를 방에 끌어 놓습니다. 모든 데이터는 가짜이고 아무것도 실행하지 않습니다.">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: #1b1d24; color: #eee; font: 13px/1.4 -apple-system, "Apple SD Gothic Neo", sans-serif; display: flex; flex-direction: column; overflow: hidden; }
+  :root { color-scheme: dark; }
+  button { font: inherit; cursor: pointer; color: inherit; } /* 버튼 글자색을 브라우저 기본값(흰색일 수 있음)에 맡기지 않는다 */
+  /* 위쪽 바 */
+  #top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 10px; background: #2a2d38; border-bottom: 2px solid #3c4152; }
+  .clock { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .btn { background: #3c4152; color: #eee; border: 0; border-radius: 4px; padding: 3px 8px; }
+  .btn.on { background: #e0a030; color: #222; }
+  .res { display: flex; gap: 8px; }
+  .meter { display: flex; align-items: center; gap: 4px; background: #1f2129; border-radius: 12px; padding: 2px 8px; }
+  .meter .bar { width: 54px; height: 8px; background: #444; border-radius: 4px; overflow: hidden; }
+  .meter .bar i { display: block; height: 100%; background: #4ec27a; }
+  .meter.warn .bar i { background: #e0b030; } .meter.bad .bar i { background: #e05050; }
+  .stages { display: flex; gap: 3px; }
+  .stages span { padding: 2px 8px; border-radius: 10px; background: #3c4152; color: #aab; font-size: 12px; }
+  .stages span.now { background: #4a8af4; color: #fff; }
+  .spacer { flex: 1; }
+  /* 사무실 */
+  #view { position: relative; flex: 1; overflow: hidden; background: #30333d; cursor: grab; }
+  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .corridor { position: absolute; background: repeating-linear-gradient(90deg, #bdb6a6 0 31px, #ada695 31px 32px); }
+  .room { position: absolute; border: 6px solid #d8d0c0; background-image: linear-gradient(45deg, #0001 25%, transparent 25%, transparent 75%, #0001 75%), linear-gradient(45deg, #0001 25%, transparent 25%, transparent 75%, #0001 75%); background-size: 64px 64px; background-position: 0 0, 32px 32px; }
+  .room h4 { margin: 0; position: absolute; left: 6px; top: 2px; font-size: 13px; color: #fffd; text-shadow: 0 1px 0 #0008; }
+  .room { cursor: pointer; }
+  .room.sel { outline: 3px solid #ffd34d; outline-offset: 2px; }
+  .desk, .furn { cursor: grab; touch-action: none; } .dragging { cursor: grabbing; opacity: .85; z-index: 999 !important; }
+  .chip.rm { border-style: dashed; border-color: #e05050; color: #ff9b9b; background: transparent; cursor: pointer; }
+  .sizer { display: flex; align-items: center; gap: 6px; margin: 4px 0; } .sizer b { min-width: 28px; text-align: center; }
+  .room .door { position: absolute; width: 32px; height: 6px; }
+  .room.drop { outline: 3px dashed #ffd34d; outline-offset: -3px; }
+  .desk { position: absolute; width: 44px; height: 20px; background: #5a3d24; border-top: 4px solid #7a5536; }
+  .desk::before { content: ''; position: absolute; left: 12px; top: -18px; width: 20px; height: 14px; background: #222; border: 2px solid #222; box-shadow: inset 0 0 0 10px #345; }
+  .desk.on::before { box-shadow: inset 0 0 0 10px #6cf; }
+  .desk.big { width: 70px; height: 26px; }
+  .desk.big::before { left: 25px; }
+  .plate { position: absolute; font-size: 10px; background: #f5d142; color: #222; padding: 0 4px; border-radius: 2px; font-weight: 700; }
+  .furn { position: absolute; background: none; border: 0; padding: 0; text-align: center; color: #fff; font-size: 10px; }
+  .furn.off .art { filter: grayscale(1) brightness(.6); } .furn.off { opacity: .8; }
+  .furn .art { width: 30px; height: 30px; margin: 0 auto 1px; border-radius: 3px; display: grid; place-items: center; font-size: 17px; box-shadow: 0 3px 0 #0006; }
+  .furn:hover .art { outline: 2px solid #ffd34d; }
+  .mailbox { position: absolute; background: none; border: 0; padding: 0; }
+  .mailbox .box { width: 56px; height: 44px; background: #c44; border: 4px solid #a33; position: relative; }
+  .mailbox .box::after { content: ''; position: absolute; left: 6px; top: 6px; width: 36px; height: 8px; background: #311; }
+  .mailbox .pole { width: 8px; height: 28px; background: #555; margin: 0 auto; }
+  .mailbox .cnt { position: absolute; right: -12px; top: -14px; width: 26px; height: 26px; border-radius: 50%; background: #ffcf33; color: #222; font-weight: 800; display: grid; place-items: center; animation: bob .5s infinite alternate; }
+  @keyframes bob { to { transform: translateY(-4px); } }
+  /* 직원 */
+  .emp { position: absolute; left: 0; top: 0; width: 0; height: 0; cursor: pointer; z-index: 2; }
+  .emp .sp { position: absolute; left: -12px; top: -44px; width: 24px; height: 44px; }
+  .emp .sp i { position: absolute; display: block; }
+  .emp .shadow { position: absolute; left: -12px; top: -4px; width: 24px; height: 7px; border-radius: 50%; background: #0004; }
+  .emp.walk .legL { animation: legA .24s infinite alternate; } .emp.walk .legR { animation: legA .24s infinite alternate-reverse; }
+  @keyframes legA { from { height: 6px; } to { height: 10px; } }
+  .emp.flip .sp { transform: scaleX(-1); }
+  .emp .tag { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 10px; background: #000a; color: #fff; padding: 0 4px; border-radius: 2px; }
+  .emp .bub { position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: #fff; color: #222; border-radius: 10px; padding: 1px 7px 1px 3px; font-size: 11px; box-shadow: 0 2px 0 #0005; display: flex; align-items: center; gap: 3px; }
+  .emp .bub b { font-size: 15px; display: inline-block; animation: bob .6s infinite alternate; }
+  .emp .bub::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -4px; border: 5px solid transparent; border-top-color: #fff; border-bottom: 0; }
+  .emp:hover .tag { background: #e0a030; color: #222; }
+  /* 아래쪽: 건설 메뉴 + 대화창 */
+  #build { background: #2a2d38; border-top: 2px solid #3c4152; padding: 6px 10px; display: flex; gap: 10px; align-items: flex-start; }
+  .tabs { display: flex; flex-direction: column; gap: 3px; }
+  .tabs .btn.on { background: #4a8af4; color: #fff; }
+  #buildBody { flex: 1; display: flex; gap: 16px; flex-wrap: wrap; min-height: 54px; }
+  .grp h5 { margin: 0 0 3px; font-size: 11px; color: #aab; font-weight: 600; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; margin: 0 4px 4px 0; background: #3c4152; color: #eee; border: 2px solid #555b70; border-radius: 6px; padding: 2px 8px; cursor: grab; }
+  .chip.un { border-style: dashed; color: #bbc; background: #31343f; }
+  .chip.sel { border-color: #ffd34d; }
+  .chip.add { border-style: dashed; border-color: #4a8af4; color: #9cc0ff; background: transparent; cursor: pointer; }
+  .chip .dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  #chat { display: flex; gap: 8px; align-items: center; background: #23252e; border-top: 2px solid #3c4152; padding: 6px 10px; }
+  #chat .face { width: 34px; height: 34px; border-radius: 6px; background: #7a5c3e; display: grid; place-items: center; font-size: 20px; }
+  #chat input { flex: 1; background: #1b1d24; color: #eee; border: 2px solid #3c4152; border-radius: 6px; padding: 6px 8px; }
+  #chatlog { width: 38%; height: 40px; overflow: hidden; font-size: 12px; color: #bcc; }
+  #chatlog div:first-child { color: #fff; }
+  #logWin { position: fixed; z-index: 22; left: 5vw; top: 8vh; width: 90vw; height: 80vh; background: #1f2129; color: #dde; border: 3px solid #4a8af4; border-radius: 8px; display: none; flex-direction: column; }
+  #logWin header { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 2px solid #3c4152; flex-wrap: wrap; }
+  #logWin header h3 { margin: 0 8px 0 0; font-size: 15px; }
+  #logWin header input { background: #111; color: #eee; border: 2px solid #3c4152; border-radius: 4px; padding: 3px 6px; }
+  #logList { flex: 1; overflow: auto; padding: 6px 10px; font: 13px/1.6 ui-monospace, monospace; }
+  #logList div { border-bottom: 1px solid #2a2d38; padding: 2px 0; } #logList .k { display: inline-block; width: 44px; color: #889; }
+  .warn-box { background: #fde8e8; border: 2px solid #b03030; color: #6a1a1a; border-radius: 4px; padding: 6px 8px; font-size: 12px; margin: 6px 0; }
+  .win input[type=text], .win select { font: inherit; border: 2px solid #5a4a2a; border-radius: 4px; padding: 2px 4px; width: 100%; }
+  /* 창 */
+  .win { position: fixed; z-index: 20; background: #fdf6e3; color: #222; border: 3px solid #5a4a2a; border-radius: 6px; box-shadow: 0 6px 0 #0006; padding: 12px 14px; width: 330px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; }
+  .win h3 { margin: 0 0 6px; font-size: 15px; padding-right: 20px; }
+  .win .x { position: absolute; top: 4px; right: 8px; border: 0; background: none; font-size: 16px; }
+  .win .sec { margin-top: 8px; font-weight: 700; font-size: 12px; color: #5a4a2a; }
+  .console { background: #111; color: #8f8; font: 11px/1.45 ui-monospace, monospace; padding: 6px 8px; border-radius: 4px; height: 120px; overflow: auto; white-space: pre-wrap; }
+  .ro { font-size: 10px; color: #888; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 2px 0; }
+  .card { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 8px 10px; border: 2px solid #5a4a2a; border-radius: 6px; background: #fff; }
+  .card:hover { background: #fff2c8; }
+  .card b { display: block; }
+  .badge { float: right; background: #2e9b5a; color: #fff; border-radius: 8px; padding: 0 6px; font-size: 11px; }
+  pre.cmd { background: #eee; padding: 6px; border-radius: 4px; white-space: pre-wrap; font-size: 11px; }
+  .win textarea { font: inherit; border: 2px solid #5a4a2a; border-radius: 4px; padding: 4px 6px; resize: vertical; }
+  .wbtn { border: 2px solid #5a4a2a; background: #fff; border-radius: 4px; padding: 3px 8px; margin: 4px 4px 0 0; }
+  .wbtn.pri { background: #5a4a2a; color: #fff; }
+  .wbtn:disabled { opacity: .5; cursor: default; }
+  .msg { color: #b03030; font-size: 12px; margin-top: 4px; }
+  /* 가이드 */
+  #shade { position: fixed; inset: 0; z-index: 30; pointer-events: none; display: none; }
+  #spot { position: fixed; z-index: 31; border-radius: 8px; box-shadow: 0 0 0 9999px #000a; outline: 3px solid #ffd34d; pointer-events: none; transition: all .25s; }
+  #tip { position: fixed; z-index: 32; width: 300px; background: #2a2d38; color: #f2f2f2; border: 3px solid #ffd34d; box-shadow: 0 6px 0 #0008; border-radius: 8px; padding: 10px 12px; }
+  #tip h4 { margin: 0 0 4px; color: #ffd34d; }
+  #tip .wbtn { background: #3c4152; color: #f2f2f2; border-color: #555b70; } #tip .wbtn.pri { background: #ffd34d; color: #1b1d24; border-color: #ffd34d; }
+  #guideMenu { position: fixed; z-index: 25; right: 10px; top: 44px; background: #2a2d38; color: #f2f2f2; border: 2px solid #4a8af4; box-shadow: 0 6px 0 #0008; border-radius: 6px; padding: 6px; display: none; }
+  #guideMenu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 4px 8px; }
+  #guideMenu button { color: #f2f2f2; border-radius: 4px; }
+  #guideMenu button:hover, #guideMenu button:focus-visible { background: #3c4152; outline: none; }
+  #guideMenu button:first-child { color: #ffd34d; font-weight: 700; }
+  .note { position: fixed; left: 8px; bottom: 4px; z-index: 5; font-size: 10px; color: #778; }
+</style>
+</head>
+<body>
+<div id="top">
+  <span class="clock" id="clock" title="지금 시각">--</span>
+  <span><button class="btn" data-speed="0" title="화면 애니메이션 멈춤">⏸</button> <button class="btn on" data-speed="1">▶</button> <button class="btn" data-speed="3">▶▶</button></span>
+  <div class="res" id="res"></div>
+  <div class="stages" id="stages"></div>
+  <span class="spacer"></span>
+  <button class="btn" id="guideBtn">❔ 가이드</button>
+  <span id="zoomBox"><button class="btn" id="zOut" title="스페이스바: 가운데 50%">−</button> <span id="zLbl">100%</span> <button class="btn" id="zIn">＋</button></span>
+</div>
+<div id="view"><div id="world"></div></div>
+<div id="build">
+  <div class="tabs" id="tabs"><button class="btn on" data-tab="tools">🧰 도구</button><button class="btn" data-tab="rooms">🚪 방</button><button class="btn" data-tab="agents">🧑‍💼 직원</button></div>
+  <div id="buildBody"></div>
+</div>
+<div id="chat">
+  <div class="face" title="코디네이터">👔</div>
+  <input id="chatIn" placeholder="코디네이터에게 말하기… (예: 로그인 버그부터 고쳐 줘)" maxlength="300">
+  <button class="btn" id="chatSend">보내기</button>
+  <div id="chatlog" title="누르면 크게 보기"></div>
+  <button class="btn" id="logBtn">📜 기록 크게 보기</button>
+</div>
+<div id="logWin" role="dialog" aria-label="전체 기록"><header><h3>📜 전체 기록</h3><span id="logFilters"></span><input id="logSearch" placeholder="검색…"><span class="spacer"></span><button class="btn" id="logClose">✕ 닫기</button></header><div id="logList"></div></div>
+<div id="guideMenu"></div>
+<div id="shade"><div id="spot"></div></div>
+<div id="tip" style="display:none"></div>
+<div class="note">시험판 2(버림용) · 가짜 데이터 · 아무것도 실행하지 않아요</div>
+
+<script>
+const T = 32, $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+// ── 상태 ──
+const KIND = {
+  ceo: { floor: '#7a5c3e' }, advice: { floor: '#5e6b8a' }, review: { floor: '#6a7f6a' }, inbox: { floor: '#9a8550' },
+  team: { floor: '#8a7560' }, server: { floor: '#4a5058' }, data: { floor: '#4a5868' }, general: { floor: '#7a7468' },
+};
+let rooms = [
+  { id: 'ceo', name: '대표실', kind: 'ceo', w: 8, row: 0, fixed: true },
+  { id: 'advice', name: '상담실', kind: 'advice', w: 7, row: 0 },
+  { id: 'review', name: '검수실', kind: 'review', w: 9, row: 0 },
+  { id: 'inbox', name: '결재함', kind: 'inbox', w: 7, row: 0, fixed: true },
+  { id: 'teamA', name: 'A팀', kind: 'team', w: 12, row: 1 },
+  { id: 'teamB', name: 'B팀', kind: 'team', w: 10, row: 1 },
+  { id: 'server', name: '서버실', kind: 'server', w: 6, row: 1 },
+  { id: 'data', name: '데이터실', kind: 'data', w: 6, row: 1 },
+];
+const TOOLS = {
+  GitHub:   { icon: '📋', bg: '#2f5d3a', type: 'CLI', argv: 'brew install gh', home: 'teamA' },
+  Notion:   { icon: '🗄️', bg: '#8892a0', type: 'MCP', argv: 'claude mcp add --transport http --scope local notion https://mcp.notion.com/mcp', home: 'ceo' },
+  Vercel:   { icon: '🖥️', bg: '#15181c', type: 'CLI', argv: 'brew install vercel-cli', home: 'server' },
+  Supabase: { icon: '🔐', bg: '#5a6470', type: 'CLI', argv: 'brew install supabase/tap/supabase', home: 'data' },
+  Slack:    { icon: '☎️', bg: '#c33', type: 'MCP', argv: 'claude mcp add --scope local slack …', home: 'ceo' },
+  Context7: { icon: '📚', bg: '#6b4a2a', type: 'MCP', argv: 'claude mcp add --scope local context7 -- npx -y @upstash/context7-mcp@4.9.8', home: 'advice' },
+  Serena:   { icon: '🧭', bg: '#3a6a8a', type: 'MCP', argv: 'claude mcp add --scope local serena -- uvx --from git+https://github.com/oraios/serena@v2.1.0 serena', home: 'teamA' },
+};
+let installed = new Set(['GitHub', 'Notion', 'Vercel']), off = new Set(); // 연결됨 = installed − off, 연결 안 됨 = off, 미설치 = 나머지
+const isOn = t => installed.has(t) && !off.has(t);
+const toolState = t => isOn(t) ? '연결됨' : off.has(t) ? '연결 안 됨' : '미설치';
+// 연결 끊기·다시 연결은 지우지 않고 막기만 한다: MCP는 그 서버 도구 전체, CLI는 그 명령을 deny
+const denyRule = n => TOOLS[n].type === 'MCP' ? `mcp__${n.toLowerCase()}` : `Bash(${(TOOLS[n].argv.split(' ').pop().split('/').pop().replace('-cli', ''))} *)`;
+function uninstallCmd(n) { const t = TOOLS[n], a = t.argv.split(' '), pkg = (t.pkg || a[a.length - 1]).replace(/(.)@[^@/]*$/, '$1');
+  if (t.type === 'MCP') return `claude mcp remove ${t.custom ? n : n.toLowerCase()}`;
+  return { brew: `brew uninstall ${pkg}`, npm: `npm uninstall -g ${pkg}`, pnpm: `pnpm remove -g ${pkg}`, pipx: `pipx uninstall ${pkg}` }[a[0]] || null; }
+let placed = [ { tool: 'GitHub', room: 'teamA' }, { tool: 'Notion', room: 'ceo' }, { tool: 'Vercel', room: 'server' } ];
+const toolLog = { GitHub: ['09:00 gh issue list --label P1  → 이슈 4건'], Notion: ['09:00 notion-fetch "내 하네스 구조" → v1.2'], Vercel: ['(아직 기록 없음)'] };
+
+const LOOK = {
+  coordinator: { shirt: '#c0392b', hair: '#3b2a1a', acc: 'tie' }, advisor: { shirt: '#6c3fa0', hair: '#ddd', acc: 'hat' },
+  operator: { shirt: '#2a7ab0', hair: '#1a1a1a', acc: 'headset' }, worker: { shirt: '#3a9a5a', hair: '#6b4a2a', acc: null },
+  reviewer: { shirt: '#555', hair: '#2b2b2b', acc: 'glass' },
+};
+// AI 프로그램(실행 환경). 모델 목록과 진행 신호는 프로그램마다 다르다.
+const RUNTIMES = {
+  'Claude Code': { models: ['Sonnet', 'Opus', 'Haiku'], signal: 'json', limit: true, note: '훅으로 실시간 진행이 보여요' },
+  'Codex': { models: ['프로그램 기본값'], signal: 'json', limit: false, note: 'codex exec --json으로 실시간 진행이 보여요' },
+};
+const ROLE_KO = { coordinator: '코디네이터', advisor: '어드바이저', operator: '오퍼레이터', worker: '워커', reviewer: '리뷰어' };
+let emps = [];
+const SETUP = [
+  { q: '하네스를 어디서 불러올까요?', cards: [{ t: '템플릿으로 시작', d: '기본 하네스로 바로 시작', rec: true }, { t: '내 노션 연결', d: '노션의 내 하네스 페이지' }, { t: 'HARNESS.md 지정', d: '프로젝트 안 파일' }] },
+  { q: '어떤 프로젝트인가요?', cards: [{ t: '웹·앱', d: 'UI + Mock API 프로토타입, Playwright 스모크', rec: true }, { t: '새 유형 만들기', d: '웹·앱 블록과 같은 항목으로 새로' }] },
+  { q: '어느 수준으로 만들까요?', cards: [{ t: 'PoC', d: '최소 기능, 빠르게 확인' }, { t: '엔터프라이즈', d: '클린 아키텍처, DDD' }] },
+  { q: '팀 규모를 골라 주세요', cards: [{ t: '작은 구성', d: '직원 6명', rec: true, act: 'small' }, { t: '큰 구성', d: '직원 9명, 오퍼레이터 포함', act: 'large' }] },
+  { q: '저장소와 머지 방식은요?', cards: [{ t: '개인 비공개 · 브랜치 보호', d: 'PR 체크 통과 + 최신 상태 필수', rec: true }, { t: '조직 공개 · 머지 큐', d: '여러 사람이 함께 머지' }] },
+  { q: '무엇을 만들고 싶나요? 왜 만들고 싶은지도 알려 주세요', open: true },
+].map((d, i, a) => ({ ...d, step: `시작 설정 ${i + 1}/${a.length}` }));
+let decisions = [...SETUP];
+let teamChosen = false;
+const STAGES = ['ADR', '플랜', '프로토타입', 'MVP', '페르소나', '개선 루프'];
+let stage = 2, progress = 0;
+let usage = { h5: 38, week: 19, ctx: 22 };
+let speed = 1, minutes = 9 * 60, day = 1, zoom = 1, pan = { x: 10, y: 10 };
+let workerSeq = 0;
+
+// ── 배치(자동: 위·아래 두 줄 + 복도) ──
+// 방 크기는 방마다 다르다. 위 줄은 복도 쪽(아래)에, 아래 줄은 복도 쪽(위)에 맞춰 붙는다.
+const CORR_H = 2.2; let CORR_Y = 7.6, ROW1_Y = 10, worldH = 18, corrMid = (7.6 + 1.1) * 32;
+function layout() {
+  const x = [1, 1];
+  rooms.forEach(r => r.h ??= r.row ? 7 : 6);
+  const h0 = Math.max(4, ...rooms.filter(r => r.row === 0).map(r => r.h)), h1 = Math.max(4, ...rooms.filter(r => r.row === 1).map(r => r.h));
+  CORR_Y = 1 + h0 + .6; ROW1_Y = Math.ceil(CORR_Y + CORR_H + .4); worldH = ROW1_Y + h1 + 1; corrMid = (CORR_Y + CORR_H / 2) * T;
+  for (const r of rooms) { r.x = x[r.row]; r.y = r.row === 0 ? 1 + h0 - r.h : ROW1_Y; x[r.row] += r.w + 1; r.door = r.x + Math.floor(r.w / 2); }
+  return Math.max(x[0], x[1]) + 1;
+}
+layout();
+const R = id => rooms.find(r => r.id === id);
+function doorPt(r) { return [(r.door + .5) * T, r.row === 0 ? (r.y + r.h + .5) * T : (r.y - .5) * T]; }
+function seat(e) { // 자기 방(home) 안 자리
+  const r = R(e.home); if (!r) return [T * 2, corrMid];
+  if (e.seatRel) { const [rx, ry] = e.seatRel; return [(r.x + Math.min(rx, r.w - .8)) * T, (r.y + Math.min(ry, r.h - .5)) * T]; } // 끌어서 옮긴 자리
+  if (e.role === 'coordinator') return [(r.x + 2.6) * T, (r.y + 3.4) * T];
+  const mates = emps.filter(m => m.home === e.home && m.role !== 'coordinator'), i = mates.includes(e) ? mates.indexOf(e) : mates.length; // 아직 명단에 없으면 다음 자리
+  const per = Math.max(1, Math.floor((r.w - 1) / 3)), cx = i % per, cy = Math.floor(i / per);
+  return [(r.x + 1.6 + cx * 3) * T, (r.y + 2.6 + cy * 2.6) * T];
+}
+function route(e, roomId, pt) {
+  const from = R(e.room), to = R(roomId);
+  if (!from || from.id === roomId) e.path = [pt];
+  else { const a = doorPt(from), b = doorPt(to); e.path = [a, [a[0], corrMid], [b[0], corrMid], b, pt]; }
+  if (!from) { const b = doorPt(to); e.path = [[b[0], corrMid], b, pt]; }
+  e.room = roomId;
+}
+
+// ── 직원 ──
+const workRooms = (except = new Set()) => rooms.filter(r => r.kind !== 'inbox' && r.kind !== 'ceo' && !except.has(r.id));
+function suggestRoom(role, except = new Set()) { // 역할에 맞는 방 → 없으면 팀 방 → 아무 방
+  const ok = id => R(id) && !except.has(id), want = { reviewer: ['review'], advisor: ['advice'], operator: ['teamB', 'teamA'] }[role] || [];
+  return want.find(ok) || workRooms(except).find(r => r.kind === 'team')?.id || workRooms(except)[0]?.id;
+}
+function moveEmp(e, roomId) {
+  if (!R(roomId) || e.home === roomId) return; const from = R(e.home)?.name;
+  const atHome = e.room === e.home && !e.leaving; e.home = roomId; e.seatRel = null;
+  if (atHome) route(e, roomId, seat(e)); // 다른 방에 일하러 가 있으면 일을 마치고 새 방으로 돌아온다
+  say(e, '🚶', `${R(roomId).name}로 옮겨요`); conlog(e, `일하는 방 ${from} → ${R(roomId).name}`); log(`🚶 ${e.name}: ${from} → ${R(roomId).name}`);
+}
+const removable = () => emps.filter(e => e.role !== 'coordinator' && e.role !== 'worker' && !e.leaving);
+function confirmRemoveEmps(list) {
+  const w = win('정말 내보낼까요?', innerWidth / 2 - 165, 100), busy = list.filter(e => e.status !== '대기 중');
+  w.append(el('div', null, `직원 ${list.length}명을 내보낼까요?`), el('pre', 'cmd', list.map(e => `· ${e.name} (${ROLE_KO[e.role]} · ${R(e.home)?.name || '-'})`).join('\n')),
+    el('div', 'ro', '바뀔 것'), el('pre', 'cmd', list.map(e => `.claude/agents/${e.name.replace(/\s+/g, '-')}.md 삭제`).concat(['.claude/harness-team.json 에서 빼기']).join('\n')));
+  if (busy.length) w.append(el('div', 'msg', `${busy.map(e => `${e.name}(${e.status})`).join(', ')}: 하던 일은 멈추고 콘솔 기록만 남아요.`));
+  const left = role => emps.filter(e => e.role === role && !list.includes(e) && !e.leaving).length;
+  for (const role of ['reviewer', 'advisor']) if (list.some(e => e.role === role) && !left(role)) w.append(el('div', 'ro', `남는 ${ROLE_KO[role]}가 없어요. ${role === 'reviewer' ? '리뷰 요청' : '상담'}은 코디네이터가 받아요.`));
+  const ok = el('button', 'wbtn pri', '내보내기'); ok.onclick = () => { list.forEach(leaveEmp); log(`👋 직원 ${list.length}명을 내보냈어요: ${list.map(e => e.name).join(', ')} (시험판: 파일은 안 지움)`); closeWins(); render(); renderBuild(); };
+  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w.append(ok, no);
+}
+function leaveEmp(e) { const old = e.home; e.home = null; e.leaving = true; e.status = '퇴근 중'; e.onArrive = null; say(e, '👋', '그동안 고마웠어요'); route(e, e.room, [T, corrMid]);
+  emps.filter(m => m.home === old && m !== e && !m.path.length).forEach(m => route(m, old, seat(m))); } // 빈 자리 당겨 앉기
+function openRemoveEmps() {
+  const w = win('직원 제거', innerWidth / 2 - 165, 70), picks = new Set(), list = removable();
+  w.append(el('div', 'ro', '내보낼 직원을 모두 고르세요. 코디네이터는 내보낼 수 없고, 워커는 일이 끝나면 스스로 나가요.'));
+  if (!list.length) w.append(el('div', 'ro', '내보낼 수 있는 직원이 없어요.'));
+  for (const e of list) { const lab = el('label', 'row'), c = el('input'); c.type = 'checkbox'; c.onchange = () => c.checked ? picks.add(e) : picks.delete(e);
+    lab.append(el('span', null, `${e.name} (${ROLE_KO[e.role]} · ${R(e.home)?.name || '-'})`), c); w.append(lab); }
+  const msg = el('div', 'msg'), go = el('button', 'wbtn pri', '선택한 직원 제거'); go.onclick = () => picks.size ? confirmRemoveEmps([...picks]) : msg.textContent = '내보낼 직원을 골라 주세요';
+  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w.append(msg, go, no);
+}
+function addEmp(o) {
+  const e = { tool: 'Claude Code', status: '대기 중', icon: '', bubble: '', path: [], busy: 0, console: [], tools: new Set([...installed].filter(t => TOOLS[t].type === 'MCP')), ...o };
+  e.home = o.home || o.room; e.room = o.enter ? null : e.home;
+  [e.x, e.y] = o.enter ? [T, corrMid] : seat(e);
+  e.el = makeSprite(e); $('#world').append(e.el);
+  if (o.enter) { route(e, e.home, seat(e)); say(e, '👋', '출근했어요'); }
+  emps.push(e); conlog(e, `${ROLE_KO[e.role]} 시작 · 모델 ${e.model}`);
+  return e;
+}
+function makeSprite(e) {
+  const L = LOOK[e.role], d = el('div', 'emp'); d.tabIndex = 0; d.setAttribute('role', 'button'); d.setAttribute('aria-label', e.name);
+  const sp = el('div', 'sp'); const px = (x, y, w, h, c, cls) => { const i = el('i', cls); Object.assign(i.style, { left: x * 3 + 'px', top: y * 3 + 'px', width: w * 3 + 'px', height: h * 3 + 'px', background: c }); sp.append(i); };
+  px(1, 11, 2, 3, '#2a2a3a', 'legL'); px(5, 11, 2, 3, '#2a2a3a', 'legR'); px(0, 6, 8, 5, L.shirt); px(1, 1, 6, 5, '#f1c9a0'); px(1, 0, 6, 2, L.hair); px(5, 3, 1, 1, '#222');
+  if (L.acc === 'tie') px(3.5, 6, 1, 4, '#f5d142');
+  if (L.acc === 'hat') { px(0, -1, 8, 2, '#4a2a7a'); px(2, -4, 4, 3, '#4a2a7a'); px(3, -6, 2, 2, '#4a2a7a'); }
+  if (L.acc === 'headset') { px(0, 1, 1, 4, '#222'); px(-1, 3, 2, 2, '#444'); }
+  if (L.acc === 'glass') { px(1, 3, 3, 1, '#9cf'); px(4, 3, 3, 1, '#9cf'); }
+  sp.style.top = '-44px';
+  d.append(el('div', 'shadow'), sp, el('div', 'tag', e.name));
+  const b = el('div', 'bub'); b.style.display = 'none'; d.append(b); e.bubEl = b;
+  d.onclick = ev => { ev.stopPropagation(); openEmp(e); };
+  d.onkeydown = ev => { if (ev.key === 'Enter') openEmp(e); };
+  return d;
+}
+function say(e, icon, text, ms = 3500) { e.icon = icon; e.bubble = text; e.bubUntil = performance.now() + ms; }
+function conlog(e, line) { e.console.push(`${clockStr()} ${line}`); if (e.console.length > 60) e.console.shift(); if (openEmpId === e.id) renderConsole(e); }
+
+const ICON = { think: ['💡', '계획 세우는 중'], read: ['📖', '자료 읽는 중'], code: ['⌨️', '코드 작성 중'], test: ['🧪', '테스트 실행'], review: ['🔍', '리뷰 중'], ask: ['❓', '질문하러 가요'], done: ['✅', '끝났어요'], fail: ['⚠️', '테스트 실패'] };
+const CMD = { read: ['Read src/domain/team.ts', 'Grep "assignRole" src/'], code: ['Edit src/ui/Office.tsx (+24 −6)', 'Write tests/ui/guide.test.tsx'], test: ['pnpm test → 112 passed', 'pnpm test → 1 failed: guide.test.tsx'], think: ['Task(worker): 가이드 단계 구현', 'TodoWrite 3 items'] };
+
+function setActivity(e, kind) {
+  const [icon, text] = ICON[kind]; e.status = text; say(e, icon, text, 99999);
+  const cmd = CMD[kind]; if (cmd) { const c = cmd[Math.random() * cmd.length | 0]; conlog(e, c); if (kind === 'test' && c.includes('failed')) { setTimeout(() => setActivity(e, 'fail'), 1500); } }
+}
+
+// ── 시나리오(가짜 신호) ──
+function tickAI() {
+  if (!teamChosen) return;
+  const workers = emps.filter(e => e.role === 'worker');
+  // 일이 있으면 워커가 들어온다
+  if (workers.length < 3 && Math.random() < .35) {
+    const teams = rooms.filter(r => r.kind === 'team'), room = (teams[Math.random() * teams.length | 0] || workRooms()[0])?.id; if (!room) return;
+    const w = addEmp({ id: 'w' + (++workerSeq), name: '워커 ' + workerSeq, role: 'worker', model: 'Sonnet', home: room, enter: true });
+    log(`🆕 ${w.name}이 이슈 #${10 + workerSeq} 때문에 들어왔어요`);
+    setTimeout(() => setActivity(w, 'read'), 2500);
+    return;
+  }
+  const idle = emps.filter(e => !e.path.length && e.busy < minutes && e.role !== 'coordinator' && !e.leaving);
+  if (!idle.length) return;
+  const e = idle[Math.random() * idle.length | 0];
+  e.busy = minutes + 40 + Math.random() * 60;
+  if (e.role === 'worker') {
+    const roll = Math.random();
+    if (roll < .45) { setActivity(e, ['code', 'read', 'test', 'think'][Math.random() * 4 | 0]); useTool(e, 'GitHub', 'gh pr view 12 --json state'); }
+    else if (roll < .65) { setActivity(e, 'ask'); goTo(e, whereIs('advisor') || 'ceo', () => { say(e, '💡', '답을 얻었어요'); log(`${e.name}이 어드바이저에게 물었어요`); goHome(e); }); }
+    else if (roll < .85) { say(e, '🔍', 'PR 리뷰 부탁해요', 99999); e.status = '리뷰 요청'; goTo(e, whereIs('reviewer') || 'ceo', () => { log(`${e.name}이 리뷰를 맡겼어요`); const rv = emps.find(x => x.role === 'reviewer'); if (rv) setActivity(rv, 'review'); goHome(e); }); }
+    else { // 일 끝 → 퇴근
+      setActivity(e, 'done'); progress = Math.min(100, progress + 10); log(`✅ ${e.name}이 이슈를 끝냈어요 (진행 ${progress}%)`); usage.h5 += 3; usage.week += 1; usage.ctx += 4;
+      setTimeout(() => { const old = e.home; e.home = null; route(e, e.room, [T, corrMid]); e.leaving = true;
+        emps.filter(m => m.home === old && m !== e && !m.path.length).forEach(m => route(m, old, seat(m))); }, 2000); // 빈 자리 당겨 앉기
+    }
+  } else if (e.role === 'operator') { say(e, '📣', '진행 보고', 99999); e.status = '보고 중'; goTo(e, 'ceo', () => { log(`${e.name}이 보고했어요`); goHome(e); }); }
+  else if (e.role === 'reviewer') setActivity(e, Math.random() < .5 ? 'review' : 'read');
+  else if (e.role === 'advisor') setActivity(e, 'think');
+  if (e.role === 'worker' && Math.random() < .08 && !decisions.some(d => d.toolReq)) { const need = ['Playwright', 'Sentry', 'Docker'][Math.random() * 3 | 0];
+    say(e, '❓', `${need} 도구가 필요해요`, 99999); e.status = '도구 요청';
+    decisions.push({ toolReq: true, risky: true, q: `${e.name}이 목록에 없는 "${need}" 도구가 필요하대요`, cards: [{ t: '직접 추가 창 열기', d: '설치 명령을 확인하고 넣어요', act: 'custom:' + need }, { t: '안 써요', d: '다른 방법으로 하라고 할게요' }] });
+    log(`📨 결재: ${e.name}이 "${need}" 도구를 요청했어요`); render(); return; }
+  if (Math.random() < .12) { const co = emps[0]; say(co, '❓', '결재 올릴게요', 99999); goTo(co, 'inbox', () => { newDecision(); goHome(co); }); }
+}
+function goTo(e, roomId, then) { const r = R(roomId); if (!r) return; route(e, roomId, [(r.x + 1.5 + Math.random() * (r.w - 3)) * T, (r.y + 2.5 + Math.random() * (r.h - 3.5)) * T]); e.onArrive = then; }
+const whereIs = role => emps.find(x => x.role === role && R(x.home))?.home; // 옮겨 간 어드바이저·리뷰어를 찾아간다
+function goHome(e) { setTimeout(() => { if (!e.home) return; route(e, e.home, seat(e)); e.onArrive = () => { e.status = '대기 중'; e.icon = ''; e.bubble = ''; }; }, 1500); }
+function useTool(e, tool, cmd) { if (!isOn(tool)) return; (toolLog[tool] ||= []); if (toolLog[tool][0]?.startsWith('(')) toolLog[tool] = []; toolLog[tool].push(`${clockStr()} ${e.name}: ${cmd}`); }
+function newDecision() {
+  const pool = [
+    { q: '다음에 어떤 이슈부터 할까요?', cards: [{ t: '#14 로그인 오류', d: 'P0 · 핵심 흐름이 막혀요', rec: true }, { t: '#9 버튼 문구', d: 'P2 · 외형 개선' }] },
+    { q: '워커에게 Opus를 쓸까요?', cards: [{ t: 'Sonnet 유지', d: '한도 아끼기', rec: true }, { t: 'Opus로 올리기', d: '어려운 리팩터링' }] },
+    { q: 'Supabase를 연결할까요? (도구 설치)', risky: true, cards: [{ t: '연결하기', d: 'brew install supabase/tap/supabase' }, { t: '나중에', d: '지금은 필요 없음' }] },
+  ];
+  decisions.push(pool[Math.random() * pool.length | 0]); log('📨 결재함에 새 결재가 왔어요'); render();
+}
+
+// ── 그리기 ──
+let idrag = null, renderLater = false, selRoom = null, panMoved = false;
+function render() {
+  if (idrag) { renderLater = true; return; } // 끄는 중에는 다시 그리지 않는다
+  const W = layout(), world = $('#world');
+  [...world.children].forEach(c => { if (!c.classList.contains('emp')) c.remove(); });
+  world.style.width = W * T + 'px'; world.style.height = worldH * T + 'px';
+  const cor = el('div', 'corridor'); Object.assign(cor.style, { left: T / 2 + 'px', top: CORR_Y * T + 'px', width: (W - 1) * T + 'px', height: CORR_H * T + 'px' }); world.prepend(cor);
+  for (const r of rooms) {
+    const d = el('section', 'room'); d.dataset.room = r.id; d.setAttribute('aria-label', r.name);
+    Object.assign(d.style, { left: r.x * T + 'px', top: r.y * T + 'px', width: r.w * T + 'px', height: r.h * T + 'px', backgroundColor: KIND[r.kind].floor });
+    d.append(el('h4', null, r.name));
+    if (selRoom === r.id) d.classList.add('sel');
+    const door = el('div', 'door'); Object.assign(door.style, { left: (r.door - r.x) * T - 6 + 'px', [r.row === 0 ? 'bottom' : 'top']: '-6px', background: KIND[r.kind].floor }); d.append(door);
+    d.title = '눌러서 고르고, 두 번 누르면 방 창(크기 바꾸기)'; // 한 번: 선택(도구 놓기용), 두 번: 방 창
+    d.onclick = ev => { ev.stopPropagation(); if (panMoved || ev.detail > 1) return; if (selRoom === r.id) return unselectRoom(); setSel(r.id); };
+    d.ondblclick = ev => { ev.stopPropagation(); if (panMoved) return; setSel(r.id); openRoom(r); };
+    world.append(d);
+    const co = emps.find(e => e.role === 'coordinator' && e.home === r.id);
+    if (r.kind === 'ceo' && co) { const [cx, cy] = seat(co); const k = el('div', 'desk big on'); Object.assign(k.style, { left: cx - T + 'px', top: cy + 3 + 'px' }); deskDrag(k, co); world.append(k);
+      const p = el('div', 'plate', '코디네이터 · 대표'); Object.assign(p.style, { left: cx - 1.1 * T + 'px', top: cy + 1.1 * T + 'px' }); world.append(p); }
+    if (r.kind === 'inbox') {
+      const m = el('button', 'mailbox'); m.setAttribute('aria-label', `결재함, ${decisions.length}건`); Object.assign(m.style, { left: (r.x + 2.5) * T + 'px', top: (r.y + 1.6) * T + 'px' });
+      const box = el('div', 'box'); if (decisions.length) box.append(el('div', 'cnt', decisions.length)); m.append(box, el('div', 'pole'), el('div', 'ro', decisions.length ? '결재 대기!' : '비었어요'));
+      m.querySelector('.ro').style.color = '#fff'; m.onclick = ev => { ev.stopPropagation(); openInbox(); }; m.id = 'mailbox'; world.append(m);
+    }
+  }
+  for (const e of emps) if (e.role !== 'coordinator' && e.home && !e.path.length && R(e.home)) { const [sx, sy] = seat(e); const k = el('div', 'desk' + (e.status !== '대기 중' ? ' on' : '')); Object.assign(k.style, { left: sx - 22 + 'px', top: sy - 2 + 'px' }); k.title = `${e.name} 책상 · 끌어서 옮겨요`; deskDrag(k, e); world.append(k); }
+  // 가구(같은 방 여러 개면 옆으로)
+  const perRoom = {};
+  for (const p of placed) {
+    const r = R(p.room); if (!r) continue; const i = perRoom[r.id] = (perRoom[r.id] || 0) + 1, t = TOOLS[p.tool];
+    const f = el('button', 'furn' + (off.has(p.tool) ? ' off' : '')); f.setAttribute('aria-label', `${p.tool} 가구, ${toolState(p.tool)}`); const a = el('div', 'art', t.icon); a.style.background = t.bg; f.append(a, el('div', null, off.has(p.tool) ? `${p.tool} (연결 안 됨)` : p.tool));
+    if (p.rx == null) { p.rx = r.w - 1.4 * i; p.ry = .6; } p.rx = Math.max(.2, Math.min(p.rx, r.w - 1.2)); p.ry = Math.max(.6, Math.min(p.ry, r.h - 1.4));
+    Object.assign(f.style, { left: (r.x + p.rx) * T + 'px', top: (r.y + p.ry) * T + 'px' }); f.title = `${p.tool} · 끌어서 옮기고, 누르면 기록`;
+    itemDrag(f, (dx, dy) => { p.rx += dx; p.ry += dy; render(); }, () => openFurn(p)); world.append(f);
+  }
+  emps.forEach(e => world.append(e.el));
+  renderTop(); applyZoom(); if (tab === 'agents') renderBuild();
+}
+function renderTop() {
+  const m = (icon, label, used, tip) => { const left = Math.max(0, Math.round(100 - used)), d = el('span', 'meter' + (used >= 80 ? ' bad' : used >= 70 ? ' warn' : '')); d.title = tip;
+    const bar = el('span', 'bar'), i = el('i'); i.style.width = left + '%'; bar.append(i); d.append(el('span', null, icon + ' ' + label), bar, el('b', null, left + '%')); return d; };
+  $('#res').replaceChildren(m('⚡', '5시간', usage.h5, '5시간 사용 한도 중 남은 양'), m('🗓', '주간', usage.week, '주간 사용 한도 중 남은 양'), m('🧠', '컨텍스트', usage.ctx, '지금 세션의 컨텍스트 중 남은 양'));
+  $('#stages').replaceChildren(...STAGES.map((s, i) => el('span', i === stage ? 'now' : '', i === stage ? `${s} ${progress}%` : s)));
+}
+function clockStr() { return new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }); }
+const LOG = [];
+function kindOf(t) { return /결재/.test(t) ? '결재' : /🧰|🔌|📋|도구|설치|연결/.test(t) ? '도구' : /^나 →|코디네이터:/.test(t) ? '대화' : '직원'; }
+function log(text) { const item = { t: clockStr(), text, k: kindOf(text) }; LOG.push(item); if (LOG.length > 500) LOG.shift();
+  const l = $('#chatlog'), d = el('div', null, `${item.t} ${text}`); l.prepend(d); while (l.children.length > 3) l.lastChild.remove(); if ($('#logWin').style.display === 'flex') renderLog(); }
+let logFilter = '전체';
+function renderLog() {
+  $('#logFilters').replaceChildren(...['전체', '결재', '도구', '직원', '대화'].map(f => { const b = el('button', 'btn' + (f === logFilter ? ' on' : ''), f); b.onclick = () => { logFilter = f; renderLog(); }; return b; }));
+  const q = $('#logSearch').value.trim();
+  const rows = LOG.filter(i => (logFilter === '전체' || i.k === logFilter) && (!q || i.text.includes(q))).reverse();
+  $('#logList').replaceChildren(...(rows.length ? rows.map(i => { const d = el('div'); d.append(el('span', 'k', i.t), el('span', 'k', i.k), el('span', null, i.text)); return d; }) : [el('div', null, '기록이 없어요')]));
+}
+function openLog() { closeWins(); $('#logWin').style.display = 'flex'; renderLog(); $('#logSearch').focus(); }
+
+// ── 움직임 ──
+let last = performance.now(), aiT = 0;
+function frame(now) {
+  const dt = Math.min(now - last, 50); last = now;
+  if (speed) { minutes += dt / 1000 * 3 * speed; if (minutes >= 18 * 60) { minutes = 9 * 60; day++; } aiT += dt * speed; if (aiT > 2600) { aiT = 0; tickAI(); } }
+  for (const e of [...emps]) {
+    if (e.path.length && speed) {
+      const [tx, ty] = e.path[0], dx = tx - e.x, dy = ty - e.y, dist = Math.hypot(dx, dy), v = .1 * dt * speed;
+      if (dist <= v) { e.x = tx; e.y = ty; e.path.shift(); if (!e.path.length) { if (e.leaving) { e.el.remove(); emps.splice(emps.indexOf(e), 1); log(`👋 ${e.name}이 나갔어요`); render(); continue; } if (e.onArrive) { const f = e.onArrive; e.onArrive = null; f(); } render(); } }
+      else { e.x += dx / dist * v; e.y += dy / dist * v; e.el.classList.toggle('flip', dx < 0); }
+    }
+    e.el.classList.toggle('walk', e.path.length > 0);
+    e.el.style.transform = `translate(${e.x}px, ${e.y}px)`; e.el.style.zIndex = 2 + Math.round(e.y);
+    const show = e.bubble && now < e.bubUntil;
+    e.bubEl.style.display = show ? 'flex' : 'none';
+    if (show && e.bubEl.dataset.k !== e.icon + e.bubble) { e.bubEl.dataset.k = e.icon + e.bubble; e.bubEl.replaceChildren(el('b', null, e.icon), el('span', null, e.bubble)); }
+  }
+  $('#clock').textContent = new Date().toLocaleString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+  requestAnimationFrame(frame);
+}
+
+// ── 확대·축소 / 이동 ──
+function applyZoom() { $('#world').style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`; $('#zLbl').textContent = Math.round(zoom * 100) + '%'; }
+function setZoom(z, cx, cy) { const v = $('#view').getBoundingClientRect(); cx ??= v.width / 2; cy ??= v.height / 2; const nz = Math.min(2, Math.max(.5, z)); pan.x = cx - (cx - pan.x) * nz / zoom; pan.y = cy - (cy - pan.y) * nz / zoom; zoom = nz; applyZoom(); }
+$('#zIn').onclick = () => setZoom(zoom + .25); $('#zOut').onclick = () => setZoom(zoom - .25);
+$('#view').addEventListener('wheel', ev => { ev.preventDefault(); const v = $('#view').getBoundingClientRect(); setZoom(zoom * (ev.deltaY < 0 ? 1.1 : .9), ev.clientX - v.left, ev.clientY - v.top); }, { passive: false });
+let drag = null;
+$('#view').addEventListener('pointerdown', ev => { if (ev.target.closest('button, .emp, .desk, .furn')) return; drag = { x: ev.clientX - pan.x, y: ev.clientY - pan.y, sx: ev.clientX, sy: ev.clientY }; panMoved = false; });
+addEventListener('pointermove', ev => {
+  if (idrag) { const dx = (ev.clientX - idrag.sx) / zoom, dy = (ev.clientY - idrag.sy) / zoom; if (Math.abs(dx) + Math.abs(dy) > 3) { idrag.moved = true; idrag.node.classList.add('dragging'); }
+    idrag.node.style.left = idrag.l + dx + 'px'; idrag.node.style.top = idrag.t + dy + 'px'; idrag.dx = dx; idrag.dy = dy; return; }
+  if (!drag) return; pan.x = ev.clientX - drag.x; pan.y = ev.clientY - drag.y; if (Math.abs(ev.clientX - drag.sx) + Math.abs(ev.clientY - drag.sy) > 4) panMoved = true; applyZoom(); });
+addEventListener('pointerup', ev => {
+  if (drag && !panMoved && selRoom && ev.target.closest?.('#view') && !ev.target.closest('.room, button, .emp, .desk, .furn')) unselectRoom(); // 빈 바닥을 누르면 선택 해제
+  drag = null; if (!idrag) return; const d = idrag; idrag = null;
+  if (d.moved) d.commit(d.dx / T, d.dy / T); else { renderLater = false; d.click?.(); }
+  if (renderLater) { renderLater = false; render(); }
+});
+// 가구·책상: 끌면 그 방 안에서 옮기고, 그냥 누르면 원래 동작
+function itemDrag(node, commit, click) {
+  node.addEventListener('pointerdown', ev => { ev.stopPropagation(); ev.preventDefault(); idrag = { node, commit, click, sx: ev.clientX, sy: ev.clientY, l: parseFloat(node.style.left), t: parseFloat(node.style.top), dx: 0, dy: 0, moved: false }; });
+  node.addEventListener('keydown', ev => { if (ev.key === 'Enter' && click) click(); });
+}
+function deskDrag(k, e) {
+  itemDrag(k, (dx, dy) => { const r = R(e.home), [sx, sy] = seat(e); let rx = sx / T - r.x + dx, ry = sy / T - r.y + dy;
+    rx = Math.max(.8, Math.min(rx, r.w - .8)); ry = Math.max(1.6, Math.min(ry, r.h - .5)); e.seatRel = [rx, ry];
+    if (!e.path.length && e.room === e.home) route(e, e.home, seat(e)); log(`🪑 ${e.name} 책상을 옮겼어요`); render(); });
+}
+document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => { speed = +b.dataset.speed; document.querySelectorAll('[data-speed]').forEach(x => x.classList.toggle('on', x === b)); });
+
+// ── 창 ──
+let openEmpId = null;
+function win(title, x, y) {
+  closeWins(); const w = el('div', 'win'); w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', title);
+  const c = el('button', 'x', '✕'); c.setAttribute('aria-label', '닫기'); c.onclick = closeWins; w.append(c, el('h3', null, title));
+  const top = Math.max(8, Math.min(Math.max(50, y), innerHeight - 320));
+  Object.assign(w.style, { left: Math.max(8, Math.min(x, innerWidth - 350)) + 'px', top: top + 'px', maxHeight: `calc(100vh - ${top + 8}px)` }); document.body.append(w); // 화면 아래로 안 넘치고 안에서 스크롤
+  new ResizeObserver(() => { const b = w.getBoundingClientRect(); if (w.scrollHeight > w.clientHeight && b.top > 8) { const t = Math.max(8, innerHeight - 8 - w.scrollHeight); w.style.top = t + 'px'; w.style.maxHeight = `calc(100vh - ${t + 8}px)`; } if (b.right > innerWidth - 8) w.style.left = Math.max(8, innerWidth - 8 - b.width) + 'px'; }).observe(w); // 내용이 늘어도 화면 안에
+  return w;
+}
+function closeWins() { document.querySelectorAll('.win').forEach(w => w.remove()); openEmpId = null; }
+addEventListener('keydown', ev => { if (ev.key !== 'Escape') return; if (document.querySelector('.win')) closeWins(); else if (selRoom) unselectRoom(); });
+function setSel(id) { selRoom = id; document.querySelectorAll('.room').forEach(n => n.classList.toggle('sel', n.dataset.room === id)); renderBuild(); } // 다시 그리지 않아야 두 번 누르기가 끊기지 않는다
+function unselectRoom() { closeWins(); setSel(null); }
+function centerView() { const v = $('#view').getBoundingClientRect(), w = $('#world'); zoom = .5; pan.x = (v.width - w.offsetWidth * zoom) / 2; pan.y = (v.height - w.offsetHeight * zoom) / 2; applyZoom(); }
+addEventListener('keydown', ev => { if (ev.code !== 'Space' || ev.target.closest?.('input, textarea, select')) return; ev.preventDefault(); centerView(); });
+function openEmp(e) {
+  const b = e.el.getBoundingClientRect(), w = win(`${e.name} · ${ROLE_KO[e.role]}`, b.right + 10, b.top - 60); openEmpId = e.id;
+  w.append(el('div', null, `지금: ${e.status}`));
+  if (e.role !== 'coordinator' && e.role !== 'worker') {
+    w.append(el('div', 'sec', '일하는 방'));
+    const roomSel = el('select'); roomSel.setAttribute('aria-label', '일하는 방');
+    workRooms().forEach(r => { const o = el('option', null, r.name); o.value = r.id; o.selected = r.id === e.home; roomSel.append(o); });
+    roomSel.onchange = () => { moveEmp(e, roomSel.value); render(); renderBuild(); };
+    w.append(roomSel, el('div', 'ro', '고르면 복도를 걸어서 새 방으로 가요. 자리는 그 방의 빈자리예요.'));
+  } else if (e.role === 'coordinator') w.append(el('div', 'ro', '코디네이터는 대표실에서 일해요.'));
+  else w.append(el('div', 'ro', '워커는 일이 끝나면 떠나서 방을 옮기지 않아요.'));
+  w.append(el('div', 'sec', '어떤 AI로 일할까요'));
+  const progSel = el('select'), modelSel = el('select'), info = el('div', 'ro');
+  const fill = () => { progSel.replaceChildren(...Object.keys(RUNTIMES).map(k => { const o = el('option', null, k); o.selected = k === e.tool; return o; }), Object.assign(el('option', null, '＋ 다른 AI 추가…'), { value: '__add' }));
+    const ms = RUNTIMES[e.tool].models; if (!ms.includes(e.model)) e.model = ms[0];
+    modelSel.replaceChildren(...ms.map(m => { const o = el('option', null, m); o.selected = m === e.model; return o; })); info.textContent = RUNTIMES[e.tool].note; };
+  progSel.onchange = () => { if (progSel.value === '__add') return openAddAI(); e.tool = progSel.value; fill(); say(e, '💡', `${e.tool}로 바꿨어요`); conlog(e, `AI 프로그램 → ${e.tool} (${e.model})`); renderTools(); };
+  modelSel.onchange = () => { e.model = modelSel.value; say(e, '💡', `${e.model}로 바꿨어요`); conlog(e, `AI 모델 → ${e.model}`); };
+  const r1 = el('label', 'row'); r1.append(el('span', null, 'AI 프로그램'), progSel); const r2 = el('label', 'row'); r2.append(el('span', null, 'AI 모델'), modelSel);
+  fill(); w.append(r1, r2, info);
+  w.append(el('div', 'sec', '쓸 수 있는 도구 (MCP·CLI)'));
+  const box = el('div'); w.append(box);
+  function renderTools() {
+    box.replaceChildren(el('div', 'ro', '연결됨'));
+    for (const t of [...installed].filter(isOn)) {
+      const r = el('label', 'row'); r.append(el('span', null, `${TOOLS[t].icon} ${t} (${TOOLS[t].type})`));
+      if (TOOLS[t].type === 'CLI') r.append(el('span', 'ro', 'Bash로 사용'));
+      else { const c = el('input'); c.type = 'checkbox'; c.checked = e.tools.has(t); c.disabled = !RUNTIMES[e.tool].limit; c.onchange = () => { c.checked ? e.tools.add(t) : e.tools.delete(t); conlog(e, `${t} ${c.checked ? '허용' : '막음'}`); }; r.append(c); }
+      box.append(r);
+    }
+    if (!RUNTIMES[e.tool].limit) box.append(el('div', 'ro', `${e.tool}는 직원별 도구 제한을 지원하지 않아요`));
+    if (off.size) { box.append(el('div', 'ro', '연결 안 됨 · 회사 전체에서 꺼 둔 도구')); for (const t of off) { const r = el('div', 'row'); r.append(el('span', null, `${TOOLS[t].icon} ${t}`)); const b = el('button', 'wbtn', '다시 연결'); b.onclick = () => openToolState(t, 'on'); r.append(b); box.append(r); } }
+    box.append(el('div', 'ro', '미설치'));
+    for (const t of Object.keys(TOOLS).filter(t => !installed.has(t))) { const r = el('div', 'row'); r.append(el('span', null, `${TOOLS[t].icon} ${t}`)); const b = el('button', 'wbtn', '설치하기'); b.onclick = () => confirmInstall(t, TOOLS[t].home); r.append(b); box.append(r); }
+  }
+  renderTools();
+  w.append(el('div', 'sec', '콘솔'), el('div', 'ro', '보기 전용 · 이 직원이 하는 일'));
+  const con = el('div', 'console'); con.id = 'con'; w.append(con); renderConsole(e);
+  if (removable().includes(e)) { const out = el('button', 'wbtn', '이 직원 내보내기…'); out.onclick = () => confirmRemoveEmps([e]); w.append(out); }
+}
+function renderConsole(e) { const c = $('#con'); if (!c) return; c.textContent = e.console.join('\n'); c.scrollTop = c.scrollHeight; }
+function openInbox() {
+  const m = $('#mailbox').getBoundingClientRect(), w = win('결재함', m.left - 340, m.top);
+  if (!decisions.length) return w.append(el('p', null, '결재할 일이 없어요.'));
+  const d = decisions[0]; if (d.step) w.append(el('div', 'ro', d.step)); w.append(el('div', null, '📨 ' + d.q));
+  (d.cards || []).forEach(c => { const b = el('button', 'card'); if (c.rec && !d.risky) b.append(el('span', 'badge', '추천')); b.append(el('b', null, c.t), el('small', null, c.d));
+    b.onclick = () => { decisions.shift(); log(`결재: "${d.q}" → ${c.t}`); say(emps[0], '✅', '결재 확인했어요!'); if (c.act?.startsWith('custom:')) { render(); return openCustom(c.act.slice(7)); } if (c.act) chooseTeam(c.act); render(); openInbox(); }; w.append(b); });
+  if (d.risky) w.append(el('div', 'ro', '도구 설치 같은 위험한 결재에는 추천을 붙이지 않아요'));
+  w.append(el('div', 'sec', d.open ? '답 적기' : '또는 직접 답하기'));
+  const ta = el('textarea'); ta.rows = d.open ? 4 : 2; ta.maxLength = 1000; ta.style.width = '100%'; ta.placeholder = d.open ? '자유롭게 적어 주세요' : '카드에 없는 답이면 여기에 적어 주세요'; ta.setAttribute('aria-label', '직접 답하기');
+  const sb = el('button', 'wbtn pri', '답 보내기'); sb.onclick = () => { const t = ta.value.trim(); if (!t) return ta.focus();
+    decisions.shift(); log(`결재: "${d.q}" → 직접 답: ${t.slice(0, 40)}${t.length > 40 ? '…' : ''}`); conlog(emps[0], `직접 답 받음: ${t}`); say(emps[0], '💡', '답 받았어요! 정리할게요');
+    if (d.cards?.some(c => c.act) && !teamChosen) chooseTeam(t.includes('큰') ? 'large' : 'small'); // 시험판: 코디네이터가 글을 읽고 정한 척
+    if (d.open) setTimeout(() => { stage = 0; progress = 0; log('코디네이터: 고마워요. 이걸로 설계(ADR)를 시작할게요'); renderTop(); }, 1200);
+    render(); openInbox(); };
+  w.append(ta, sb, el('div', 'ro', '같은 질문이 Claude 채팅에도 떠요. 먼저 답한 쪽이 반영돼요'));
+  if (d.open) setTimeout(() => ta.focus(), 0);
+}
+function openFurn(p) {
+  const t = TOOLS[p.tool], w = win(`${t.icon} ${p.tool} · ${R(p.room).name}`, innerWidth / 2 - 165, 90);
+  w.append(el('div', 'ro', `${t.type} · 보기 전용 기록 (명령은 여기서 실행하지 않아요)`));
+  const con = el('div', 'console'); con.textContent = (toolLog[p.tool] || ['(아직 기록 없음)']).join('\n'); w.append(con);
+  const rm = el('button', 'wbtn', '이 자리에서 치우기'); rm.onclick = () => { placed.splice(placed.indexOf(p), 1); log(`${p.tool}를 ${R(p.room).name}에서 치웠어요 (연결은 그대로)`); closeWins(); render(); renderBuild(); };
+  const sw = el('button', 'wbtn', off.has(p.tool) ? '다시 연결…' : '연결 끊기…'); sw.onclick = () => openToolState(p.tool, off.has(p.tool) ? 'on' : 'off');
+  const del = el('button', 'wbtn', '삭제…'); del.onclick = () => openToolState(p.tool, 'delete');
+  w.append(el('div', 'ro', `지금: ${toolState(p.tool)}`));
+  w.append(rm, sw, del);
+}
+// 연결 끊기(off) · 다시 연결(on) · 삭제(delete): 바뀔 것을 보이고 확인
+function openToolState(n, act) {
+  const t = TOOLS[n], title = { off: '연결 끊기', on: '다시 연결', delete: '삭제' }[act], w = win(`${t.icon} ${n} ${title}`, innerWidth / 2 - 165, 100);
+  if (act === 'delete') {
+    const cmd = uninstallCmd(n);
+    w.append(el('div', null, t.custom ? '프로그램을 실제로 지우고, 직접 추가한 도구라 목록에서도 빠져요.' : '프로그램을 실제로 지워요. 다시 쓰려면 설치부터 해야 해요.'), el('div', 'ro', '실행할 명령'), el('pre', 'cmd', cmd || '(직접 추가한 도구라 지우는 명령을 알 수 없어요. 그 프로그램의 제거 방법을 따라 주세요)'));
+    if (off.has(n)) w.append(el('div', 'ro', `.claude/settings.json의 deny에서 ${denyRule(n)}도 함께 빼요`));
+  } else {
+    w.append(el('div', null, act === 'off' ? '지우지 않고, 모든 직원이 이 도구를 못 쓰게 막아요. 다시 연결하면 설치 없이 바로 돌아와요.' : '막아 둔 것을 풀어요. 설치는 그대로라 바로 쓸 수 있어요.'),
+      el('div', 'ro', '바뀔 것'), el('pre', 'cmd', `.claude/settings.json\npermissions.deny ${act === 'off' ? '+=' : '-='} "${denyRule(n)}"`));
+  }
+  const ok = el('button', 'wbtn pri', act === 'delete' ? '삭제' : title); ok.onclick = () => {
+    if (act === 'off') { off.add(n); log(`🔌 ${n} 연결을 끊었어요 (설치는 그대로 · 시험판: 실제로는 아무것도 안 함)`); }
+    if (act === 'on') { off.delete(n); log(`🔗 ${n}를 다시 연결했어요`); }
+    if (act === 'delete') { installed.delete(n); off.delete(n); placed = placed.filter(x => x.tool !== n); emps.forEach(e => e.tools.delete(n)); if (TOOLS[n].custom) { delete TOOLS[n]; delete toolLog[n]; } log(`🗑 ${n}를 삭제했어요${TOOLS[n] ? '' : ' · 직접 추가한 도구라 목록에서도 뺐어요'} (시험판: 실제로는 아무것도 안 함)`); }
+    closeWins(); render(); renderBuild(); };
+  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w.append(ok, no);
+}
+function confirmInstall(tool, roomId) {
+  const t = TOOLS[tool], w = win(`${tool} 설치 확인`, innerWidth / 2 - 165, 100);
+  w.append(el('div', null, `권장: ${t.type}`), el('div', 'ro', '실행할 명령'), el('pre', 'cmd', t.argv));
+  if (tool === 'Context7') { w.append(el('div', 'msg', '버전을 확인할 수 없어 설치할 수 없어요 (CVE-2026-75130 검사)')); const c = el('button', 'wbtn', '닫기'); c.onclick = closeWins; return w.append(c); }
+  const ok = el('button', 'wbtn pri', '실행'); ok.onclick = () => { installed.add(tool); placed.push({ tool, room: roomId }); emps.forEach(e => { if (t.type === 'MCP') e.tools.add(tool); });
+    toolLog[tool] = ['(아직 기록 없음)']; log(`🧰 ${tool}를 ${R(roomId).name}에 들였어요 (시험판: 실제 설치 안 함)`); closeWins(); render(); renderBuild(); };
+  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w.append(ok, no);
+}
+function dropTool(tool, roomId) {
+  if (!TOOLS[tool] || !R(roomId)) return;
+  if (!installed.has(tool)) return confirmInstall(tool, roomId);
+  if (off.has(tool)) return openToolState(tool, 'on');
+  if (placed.some(p => p.tool === tool && p.room === roomId)) return log(`${tool}는 이미 ${R(roomId).name}에 있어요`);
+  placed.push({ tool, room: roomId }); log(`📋 ${tool}를 ${R(roomId).name}에도 놓았어요 (복사, 설치는 그대로 1번)`); render();
+}
+
+// ── 목록 밖 도구: 직접 추가 (0005: 경고 강화 + 확인 두 번) ──
+function parseArgv(cmd) { // 셸 없이 인자 배열로만 실행: 셸 기호가 있으면 거부
+  if (/[;&|`$<>\\]|\n/.test(cmd)) return { error: '셸 기호(; & | ` $ < > \\)는 쓸 수 없어요. 명령 하나만 적어 주세요' };
+  const argv = cmd.trim().split(/\s+/).filter(Boolean); if (!argv.length) return { error: '명령을 적어 주세요' };
+  if (!['brew', 'npm', 'pnpm', 'npx', 'uvx', 'pipx', 'claude'].includes(argv[0])) return { error: `"${argv[0]}"로 시작하는 명령은 받지 않아요 (brew·npm·pnpm·npx·uvx·pipx·claude)` };
+  return { argv };
+}
+// 설치 명령에서 종류·이름·패키지를 읽는다. 이름은 사람이 적지 않고 여기서 고정된다.
+function parseInstall(cmd) {
+  const r = parseArgv(cmd); if (r.error) return r; const a = r.argv, pos = (from, valued) => { const out = []; for (let i = from; i < a.length; i++) { if (a[i] === '--') break; if (a[i].startsWith('-')) { if (valued.includes(a[i])) i++; continue; } out.push(a[i]); } return out; };
+  const base = pkg => pkg.replace(/@[^@/]*$/, '').split('/').pop(); // @scope/name@1.2 → name, owner/tap/name → name
+  if (a[0] === 'claude') { if (a[1] !== 'mcp' || a[2] !== 'add') return { error: 'claude는 "claude mcp add <이름> …" 모양만 받아요' };
+    const [name] = pos(3, ['-s', '--scope', '-t', '--transport', '-e', '--env', '-H', '--header']); if (!name) return { error: 'MCP 이름을 찾지 못했어요 ("claude mcp add <이름> …")' };
+    return { argv: a, type: 'MCP', name, pkg: name }; }
+  if (a[0] === 'npx' || a[0] === 'uvx') return { error: `${a[0]}는 설치가 아니라 한 번 실행이에요. MCP라면 "claude mcp add <이름> -- ${a[0]} …"로 적어 주세요` };
+  const verb = { brew: ['install'], npm: ['install', 'i'], pnpm: ['add'], pipx: ['install'] }[a[0]];
+  if (!verb.includes(a[1])) return { error: `${a[0]}는 "${a[0]} ${verb[0]} …" 모양만 받아요` };
+  if ((a[0] === 'npm' || a[0] === 'pnpm') && !a.includes('-g') && !a.includes('--global')) return { error: '프로젝트가 아니라 컴퓨터에 까는 도구라 -g를 붙여 주세요' };
+  const pk = pos(2, []); if (pk.length !== 1) return { error: '패키지는 하나만 적어 주세요' };
+  return { argv: a, type: 'CLI', name: base(pk[0]), pkg: pk[0] };
+}
+function openCustom(want) {
+  const w = win('목록에 없는 도구 직접 추가', innerWidth / 2 - 165, 70);
+  if (want) w.append(el('div', 'ro', `직원이 요청한 도구: ${want} · 이름은 아래 명령의 패키지 이름으로 정해져요`));
+  const cmd = el('input'); cmd.type = 'text'; cmd.maxLength = 200; cmd.placeholder = '예: brew install ripgrep'; cmd.setAttribute('aria-label', '설치 명령');
+  const found = el('pre', 'cmd'), msg = el('div', 'msg');
+  const read = () => { const r = parseInstall(cmd.value); msg.textContent = '';
+    if (!cmd.value.trim()) return found.textContent = '이름: (명령을 적으면 정해져요)\n종류: -', null;
+    if (r.error) return found.textContent = '이름: -\n종류: -', msg.textContent = r.error, null;
+    if (TOOLS[r.name]) return found.textContent = `이름: ${r.name}\n종류: ${r.type}`, msg.textContent = `${r.name}는 이미 목록에 있어요 (${toolState(r.name)})`, null;
+    found.textContent = `이름: ${r.name}\n종류: ${r.type}\n패키지: ${r.pkg}`; return r; };
+  cmd.oninput = read; read();
+  const next = el('button', 'wbtn pri', '다음: 명령 확인'); next.onclick = () => { const r = read(); if (r) customConfirm(r.name, r.type, r.argv, r.pkg); };
+  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins;
+  w.append(el('div', 'warn-box', '⚠️ 허용 목록 밖 도구예요. 하네스가 버전과 보안 규칙을 확인하지 않았어요.'),
+    el('div', 'sec', '설치 명령'), cmd,
+    el('div', 'ro', 'CLI: brew install · npm i -g · pnpm add -g · pipx install / MCP: claude mcp add --scope local <이름> -- …'),
+    el('div', 'sec', '명령에서 읽은 것 (바꿀 수 없어요)'), found,
+    el('div', 'ro', '이름은 패키지 이름으로 고정돼요. 같은 도구가 두 번 들어오거나, 화면 이름과 실제 프로그램이 달라지는 걸 막기 위해서예요.'), msg, next, no);
+  cmd.focus();
+}
+function customConfirm(name, type, argv, pkg) {
+  const w = win(`${name} 설치 확인 (1/2)`, innerWidth / 2 - 165, 70);
+  w.append(el('div', 'warn-box', '⚠️ 이 명령은 하네스가 검사하지 않은 프로그램을 내려받아 실행해요. 무엇을 설치하는지 아는 경우에만 진행하세요. 버전이 고정되지 않았다면 고정된 버전을 적는 걸 권해요.'),
+    el('div', 'ro', '실행할 명령 (셸 없이 이 인자 그대로)'), el('pre', 'cmd', JSON.stringify(argv)));
+  const lab = el('label'); const chk = el('input'); chk.type = 'checkbox'; lab.append(chk, ' 명령을 직접 확인했어요');
+  const ok = el('button', 'wbtn pri', '다음'); ok.disabled = true; chk.onchange = () => ok.disabled = !chk.checked;
+  ok.onclick = () => { const w2 = win(`${name} 설치 확인 (2/2)`, innerWidth / 2 - 165, 100); w2.append(el('div', null, '정말 실행할까요? 잠깐 끄려면 가구 창의 "연결 끊기", 지우려면 "삭제"를 쓰세요. 삭제하면 목록에서도 빠져요.'), el('pre', 'cmd', argv.join(' ')));
+    const go = el('button', 'wbtn pri', '실행'); go.onclick = () => { TOOLS[name] = { icon: '📦', bg: '#b08850', type, argv: argv.join(' '), pkg, home: 'ceo', custom: true }; installed.add(name); placed.push({ tool: name, room: 'ceo' }); toolLog[name] = ['(아직 기록 없음)'];
+      if (type === 'MCP') emps.forEach(e => e.tools.add(name)); log(`🧰 목록 밖 도구 ${name}를 직접 추가했어요 → 대표실에 상자로 놓았어요 (시험판: 실제 설치 안 함)`); closeWins(); render(); renderBuild(); };
+    const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w2.append(go, no); };
+  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w.append(lab, el('br'), ok, no);
+}
+
+// ── 건설 메뉴 ──
+let tab = 'tools';
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b)); renderBuild(); });
+// 공통: 모든 "＋ 추가"는 같은 모양의 창(입력칸 → 바뀔 것 미리보기 → 확인/취소)
+function formWin(title, fields, preview, okLabel, onOk, warn) {
+  const w = win(title, innerWidth / 2 - 165, 70), v = {};
+  if (warn) w.append(el('div', 'warn-box', warn));
+  const pre = el('pre', 'cmd'), msg = el('div', 'msg');
+  const upd = () => { fields.forEach(f => v[f.k] = f.inp.value.trim()); pre.textContent = preview(v); };
+  for (const f of fields) {
+    let inp; if (f.opts) { inp = el('select'); const opts = typeof f.opts === 'function' ? f.opts(v) : f.opts; opts.forEach(([val, t]) => { const o = el('option', null, t); o.value = val; inp.append(o); }); }
+    else { inp = el('input'); inp.type = 'text'; inp.placeholder = f.ph || ''; inp.maxLength = f.max || 40; if (f.value) inp.value = f.value; }
+    f.inp = inp; inp.oninput = inp.onchange = () => { upd(); fields.forEach(g => { if (g.dep === f.k) { const cur = g.inp.value; g.inp.replaceChildren(...g.opts(v).map(([val, t]) => { const o = el('option', null, t); o.value = val; o.selected = !g.reset && val === cur; return o; })); } }); upd(); };
+    w.append(el('div', 'sec', f.label), inp); if (f.hint) w.append(el('div', 'ro', f.hint));
+  }
+  upd();
+  const ok = el('button', 'wbtn pri', okLabel); ok.onclick = () => { upd(); const err = onOk(v); if (err) msg.textContent = err; else closeWins(); };
+  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins;
+  w.append(el('div', 'sec', '바뀔 것'), pre, msg, ok, no); fields[0]?.inp.focus(); return w;
+}
+const addChip = (label, fn) => { const c = el('button', 'chip add', '＋ ' + label); c.onclick = fn; return c; };
+function renderBuild() {
+  const body = $('#buildBody'); body.replaceChildren();
+  const grp = (title, items) => { const g = el('div', 'grp'); g.append(el('h5', null, title), ...items); return g; };
+  if (tab === 'tools') {
+    const sr = R(selRoom);
+    const chip = (t, un) => { const c = el('button', 'chip' + (un ? ' un' : '')); c.append(el('span', null, TOOLS[t].icon), el('span', null, t), el('small', 'ro', TOOLS[t].type));
+      c.title = un ? '누르면 설치 확인 창이 떠요' : (sr ? `누르면 ${sr.name}에 놓여요` : '먼저 사무실에서 방을 눌러 주세요');
+      c.onclick = () => { if (un) return confirmInstall(t, sr ? sr.id : TOOLS[t].home); if (!sr) return log(`${t}를 놓을 방을 먼저 사무실에서 눌러 주세요`); dropTool(t, sr.id); }; return c; };
+    body.append(grp(sr ? `고른 방: ${sr.name} · 도구를 누르면 여기에 놓여요` : '먼저 사무실에서 방을 누르세요', []),
+      grp('연결됨', [...installed].filter(isOn).map(t => chip(t))),
+      grp('연결 안 됨 · 누르면 다시 연결', [...off].map(t => { const c = chip(t); c.classList.add('un'); c.title = '누르면 다시 연결 확인 창이 떠요'; c.onclick = () => openToolState(t, 'on'); return c; }).concat(off.size ? [] : [el('span', 'ro', '없어요')])),
+      grp('미설치 · 누르면 설치 확인 후 연결됨으로', [...Object.keys(TOOLS).filter(t => !installed.has(t)).map(t => chip(t, true)), addChip('목록에 없는 도구', () => openCustom())]));
+  } else if (tab === 'rooms') {
+    const chip = r => { const c = el('button', 'chip' + (selRoom === r.id ? ' sel' : '')); const d = el('span', 'dot'); d.style.background = KIND[r.kind].floor; c.append(d, el('span', null, r.name), el('small', 'ro', `${r.w}×${r.h}`)); c.onclick = () => { selRoom = r.id; render(); renderBuild(); showRoom(r); openRoom(r); }; return c; };
+    const rm = el('button', 'chip rm', '－ 방 제거'); rm.onclick = openRemoveRooms;
+    body.append(grp('위 줄', rooms.filter(r => r.row === 0).map(chip)), grp('아래 줄', rooms.filter(r => r.row === 1).map(chip)), grp('방 만들기·지우기', [addChip('방 추가', openAddRoom), rm]));
+  } else {
+    const chip = e => { const c = el('button', 'chip'); const d = el('span', 'dot'); d.style.background = LOOK[e.role].shirt; c.append(d, el('span', null, e.name), el('small', 'ro', `${e.tool} · ${e.model}`)); c.onclick = () => openEmp(e); return c; };
+    body.append(grp('직원', emps.filter(e => e.role !== 'worker').map(chip)), grp('워커 · 일이 생기면 저절로 들어와요', emps.filter(e => e.role === 'worker').map(chip).concat(emps.some(e => e.role === 'worker') ? [] : [el('span', 'ro', '지금은 없어요')])),
+      grp('추가·제거', [addChip('직원 추가', openAddAgent), Object.assign(el('button', 'chip rm', '－ 직원 제거'), { onclick: openRemoveEmps }), addChip('다른 AI 추가', openAddAI)]));
+  }
+}
+function showRoom(r) { const v = $('#view').getBoundingClientRect(); pan.x = v.width / 2 - (r.x + r.w / 2) * T * zoom; pan.y = v.height / 2 - (r.y + r.h / 2) * T * zoom; applyZoom(); }
+function openRoom(r) {
+  const w = win(`🚪 ${r.name}`, innerWidth - 350, 60), ne = emps.filter(e => e.home === r.id).length, nf = placed.filter(p => p.room === r.id).length;
+  w.append(el('div', null, `직원 ${ne}명 · 가구 ${nf}개`), el('div', 'sec', '방 크기 (칸)'));
+  const sizer = (label, key, min, max) => { const row = el('div', 'sizer'), val = el('b', null, r[key]);
+    const set = n => { r[key] = Math.max(min, Math.min(max, n)); val.textContent = r[key]; emps.forEach(e => { if (!e.path.length && e.room === e.home) [e.x, e.y] = (layout(), seat(e)); }); render(); renderBuild(); };
+    const minus = el('button', 'wbtn', '−'), plus = el('button', 'wbtn', '＋'); minus.onclick = () => set(r[key] - 1); plus.onclick = () => set(r[key] + 1);
+    minus.setAttribute('aria-label', `${label} 줄이기`); plus.setAttribute('aria-label', `${label} 늘리기`);
+    row.append(el('span', null, label), minus, val, plus, el('span', 'ro', `${min}~${max}`)); return row; };
+  w.append(sizer('가로', 'w', 4, 20), sizer('세로', 'h', 4, 10));
+  w.append(el('div', 'sec', '도구 놓기'), el('div', 'ro', '아래 건설 메뉴의 도구 탭에서 도구를 누르면 이 방에 놓여요. 가구와 책상은 끌어서 옮길 수 있어요.'));
+  const un = el('button', 'wbtn', '선택 해제'); un.onclick = unselectRoom; w.append(el('div', 'ro', '방을 한 번 누르면 고르기만 하고, 두 번 누르면 이 창이 떠요. 고른 방을 다시 한 번 누르거나, 빈 바닥이나 Esc를 눌러도 선택이 풀려요.'));
+  const tools = el('button', 'wbtn pri', '도구 탭 열기'); tools.onclick = () => document.querySelector('[data-tab=tools]').click(); w.append(tools, un);
+}
+function openRemoveRooms() {
+  const w = win('방 제거', innerWidth / 2 - 165, 70), picks = new Map();
+  w.append(el('div', 'ro', '지울 방을 모두 고르세요. 대표실·결재함은 지울 수 없어요.'));
+  for (const r of rooms.filter(r => !r.fixed)) {
+    const ne = emps.filter(e => e.home === r.id).length, lab = el('label', 'row'), c = el('input'); c.type = 'checkbox';
+    c.onchange = () => c.checked ? picks.set(r.id, r) : picks.delete(r.id);
+    lab.append(el('span', null, `${r.name}${ne ? ` (직원 ${ne}명 · 다음 단계에서 갈 방을 정해요)` : ''}`), c); w.append(lab);
+  }
+  const msg = el('div', 'msg'), go = el('button', 'wbtn pri', '선택한 방 제거');
+  go.onclick = () => { if (!picks.size) return msg.textContent = '지울 방을 골라 주세요';
+    const list = [...picks.values()], nf = placed.filter(p => picks.has(p.room)).length, w2 = win('정말 지울까요?', innerWidth / 2 - 165, 100);
+    w2.append(el('div', null, `방 ${list.length}개를 지울까요?`), el('pre', 'cmd', list.map(r => '· ' + r.name).join('\n')),
+      el('div', 'ro', nf ? `안에 놓인 가구 ${nf}개도 함께 치워져요. 도구 연결은 그대로예요.` : '안에 놓인 가구는 없어요.'));
+    const keep = new Set(picks.keys()), dest = new Map(), staff = emps.filter(e => keep.has(e.home));
+    if (staff.length) {
+      if (!workRooms(keep).length) { w2.append(el('div', 'msg', '직원이 옮겨 갈 방이 남지 않아요. 방을 하나 남기거나 먼저 방을 추가해 주세요.')); const c2 = el('button', 'wbtn', '돌아가기'); c2.onclick = openRemoveRooms; return w2.append(c2); }
+      w2.append(el('div', 'sec', `직원 ${staff.length}명은 어디로 갈까요?`));
+      for (const e of staff) { const sel = el('select'); sel.setAttribute('aria-label', `${e.name}: 갈 방`); const def = suggestRoom(e.role, keep);
+        workRooms(keep).forEach(r => { const o = el('option', null, r.name); o.value = r.id; o.selected = r.id === def; sel.append(o); }); dest.set(e, sel);
+        const row = el('label', 'row'); row.append(el('span', null, `${e.name} (${R(e.home).name})`), sel); w2.append(row); }
+    }
+    const ok = el('button', 'wbtn pri', staff.length ? '직원 옮기고 지우기' : '지우기'); ok.onclick = () => { dest.forEach((sel, e) => moveEmp(e, sel.value)); rooms = rooms.filter(r => !picks.has(r.id)); placed = placed.filter(p => !picks.has(p.room)); if (picks.has(selRoom)) selRoom = null;
+      log(`🗑 방 ${list.length}개를 지웠어요: ${list.map(r => r.name).join(', ')}`); closeWins(); render(); renderBuild(); };
+    const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w2.append(ok, no); };
+  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w.append(msg, go, no);
+}
+function openAddRoom() {
+  formWin('방 추가', [
+    { k: 'name', label: '방 이름', ph: '예: C팀', max: 12 },
+    { k: 'kind', label: '종류', opts: [['team', '팀 방'], ['review', '리뷰 방'], ['general', '일반']] },
+    { k: 'row', label: '어느 줄에', opts: [['1', '아래 줄'], ['0', '위 줄']] },
+  ], v => `.claude/harness-team.json\nrooms += { "name": "${v.name || '…'}", "kind": "${v.kind}", "row": ${v.row} }`, '방 만들기', v => {
+    if (!v.name) return '방 이름을 적어 주세요'; if (rooms.some(r => r.name === v.name)) return '같은 이름의 방이 있어요';
+    rooms.push({ id: 'r' + Date.now(), name: v.name, kind: v.kind, w: 8, row: +v.row }); log(`🚪 ${v.name} 방을 만들었어요`); render(); renderBuild();
+  });
+}
+function openAddAgent() {
+  const roleOpts = [['reviewer', '리뷰어'], ['operator', '오퍼레이터'], ['advisor', '어드바이저']];
+  formWin('직원 추가', [
+    { k: 'role', label: '역할', opts: roleOpts },
+    { k: 'name', label: '이름', ph: '예: 성능 리뷰어', max: 16 },
+    { k: 'prog', label: 'AI 프로그램', opts: Object.keys(RUNTIMES).map(k => [k, k]) },
+    { k: 'model', label: 'AI 모델', dep: 'prog', opts: v => (RUNTIMES[v.prog || 'Claude Code'] || RUNTIMES['Claude Code']).models.map(m => [m, m]) },
+    { k: 'room', label: '들어갈 방', dep: 'role', reset: true, opts: v => { const s = suggestRoom(v.role || 'reviewer'); return workRooms().sort((a, b) => (b.id === s) - (a.id === s)).map(r => [r.id, r.id === s ? `${r.name} (역할에 맞는 방)` : r.name]); } },
+  ], v => `.claude/agents/${(v.name || '…').replace(/\s+/g, '-')}.md\n---\nname: ${v.name || '…'}\nmodel: ${(v.model || '').toLowerCase()}\n---\n${ROLE_KO[v.role]} 역할 · ${v.prog}\n\n.claude/harness-team.json\n  ${v.name || '…'} → ${R(v.room)?.name || '…'}`, '추가', v => {
+    if (!v.name) return '이름을 적어 주세요';
+    const home = v.room; if (!R(home)) return '들어갈 방이 없어요';
+    addEmp({ id: 'a' + Date.now(), name: v.name, role: v.role, model: v.model, tool: v.prog, home, enter: true }); log(`🆕 ${v.name}을(를) 추가했어요 (${v.prog} · ${v.model})`); renderBuild();
+  });
+}
+function openAddAI() {
+  formWin('다른 AI 추가', [
+    { k: 'name', label: '이름', ph: '예: Gemini CLI', max: 20 },
+    { k: 'cmd', label: '일을 맡기는 명령', ph: '예: gemini -p', max: 80, hint: '프롬프트를 받아 한 번 실행하고 끝나는(비대화형) 명령이어야 해요' },
+    { k: 'signal', label: '진행 신호', opts: [['json', 'JSON 줄로 행동을 내보냄 (실시간 표시)'], ['text', '글자 출력만 (시작·끝만 표시)']] },
+    { k: 'models', label: 'AI 모델 (쉼표로)', ph: '비우면 "프로그램 기본값"', max: 80 },
+  ], v => `.claude/harness-team.json\nruntimes += {\n  "name": "${v.name || '…'}",\n  "argv": ${JSON.stringify((v.cmd || '').split(/\s+/).filter(Boolean))},\n  "signal": "${v.signal}"\n}`, '추가', v => {
+    if (!v.name) return '이름을 적어 주세요'; if (RUNTIMES[v.name]) return '이미 있는 이름이에요';
+    if (!v.cmd) return '명령을 적어 주세요'; if (/[;&|`$<>\\]/.test(v.cmd)) return '셸 기호(; & | ` $ < > \\)는 쓸 수 없어요';
+    RUNTIMES[v.name] = { models: v.models ? v.models.split(',').map(x => x.trim()).filter(Boolean) : ['프로그램 기본값'], signal: v.signal, limit: false,
+      note: v.signal === 'json' ? 'JSON 출력으로 실시간 진행이 보여요' : '글자 출력만 있어서 시작·끝만 보여요' };
+    log(`🤖 AI 프로그램 "${v.name}"을 추가했어요 (시험판: 실제 실행 안 함)`); renderBuild();
+  }, '⚠️ 이 명령은 직원에게 일을 맡길 때 실행돼요. 하네스가 검사하지 않은 프로그램이에요. 로그인과 API 키는 그 프로그램 자체에서 하고, 앱에는 넣지 않아요.');
+}
+function chooseTeam(size) {
+  teamChosen = true; const add = (o, ms) => setTimeout(() => { addEmp({ ...o, enter: true }); render(); }, ms);
+  add({ id: 'adv', name: '어드바이저', role: 'advisor', model: 'Opus', home: 'advice' }, 300);
+  add({ id: 'rs', name: '보안 리뷰어', role: 'reviewer', model: 'Sonnet', home: 'review' }, 900);
+  add({ id: 'rd', name: '디자이너 리뷰어', role: 'reviewer', model: 'Sonnet', home: 'review' }, 1500);
+  if (size === 'large') { add({ id: 'opA', name: '오퍼레이터 A', role: 'operator', model: 'Sonnet', home: 'teamA' }, 2100); add({ id: 'opB', name: '오퍼레이터 B', role: 'operator', model: 'Sonnet', home: 'teamB' }, 2700); }
+  log(`팀 구성: ${size === 'large' ? '큰' : '작은'} 구성. 직원들이 출근해요`);
+}
+
+// ── 대화창 ──
+function send() {
+  const inp = $('#chatIn'), text = inp.value.trim(); if (!text) return; inp.value = '';
+  const co = emps[0]; log(`나 → 코디네이터: ${text}`); conlog(co, `사용자: ${text}`); say(co, '💬', '읽는 중…', 1500);
+  setTimeout(() => { say(co, '💡', '알겠어요!'); log('코디네이터: 알겠어요. 이슈로 만들어 워커에게 맡길게요'); conlog(co, 'gh issue create (가짜)'); if (teamChosen) tickAI(); }, 1500);
+}
+$('#chatSend').onclick = send; $('#chatIn').onkeydown = ev => { if (ev.key === 'Enter') send(); };
+
+// ── 가이드 ──
+const GUIDE = [
+  ['#mailbox', '결재함', '할 일이 생기면 여기 노란 숫자가 떠요. 우체통을 눌러 카드를 고르거나 직접 답을 적으면 돼요. 처음엔 시작 설정 질문 6개가 차례로 와요.'],
+  ['.emp', '직원', '직원을 누르면 모델·도구를 바꾸고, 쓸 수 있는 도구를 켜고 끄고, 지금 하는 일을 콘솔로 볼 수 있어요. 머리 위 아이콘은 하는 일이에요(💡계획 📖읽기 ⌨️코드 🧪테스트 🔍리뷰).'],
+  ['.furn', '가구 = 연결된 도구', '방에 놓인 가구는 연결된 도구예요. 누르면 그 도구로 한 일의 기록을 볼 수 있어요(보기 전용).'],
+  ['#build', '건설 메뉴', '사무실에서 방을 한 번 누른 뒤 도구를 누르면 그 방에 놓여요. 미설치 도구는 누르면 설치 확인 창이 떠요. 가구와 책상은 끌어서 옮겨요. 방·직원 탭에서 방과 직원을 추가해요. 목록에 없는 도구는 "직접 추가"로 넣어요(경고와 확인 두 번).'],
+  ['#res', '재화', '⚡5시간·🗓주간 사용 한도와 🧠컨텍스트가 얼마나 남았는지예요. 70%를 넘게 쓰면 노랑, 80%면 빨강이 돼요.'],
+  ['#stages', '진행 단계', '지금 어느 단계인지와 그 단계가 몇 % 끝났는지예요.'],
+  ['#chat', '코디네이터와 대화', '하고 싶은 걸 적으면 코디네이터가 받아서 일을 나눠요. 명령을 직접 실행하지는 않아요. 오른쪽 "기록 크게 보기"로 지난 일을 모두 볼 수 있어요.'],
+  ['#zoomBox', '확대·축소', '＋/− 버튼이나 휠로 확대하고, 빈 바닥을 끌어서 화면을 옮겨요. 스페이스바를 누르면 50% 크기로 사무실 전체를 가운데에 맞춰요. 방을 두 번 누르면 크기를 바꿀 수 있어요.'],
+];
+let gi = -1;
+function guide(i) {
+  gi = i; const shade = $('#shade'), tip = $('#tip');
+  if (i < 0 || i >= GUIDE.length) { shade.style.display = 'none'; tip.style.display = 'none'; gi = -1; return; }
+  const [sel, title, text] = GUIDE[i], t = document.querySelector(sel); if (!t) return guide(i + 1);
+  const b = t.getBoundingClientRect(), s = $('#spot'); shade.style.display = 'block';
+  Object.assign(s.style, { left: b.left - 6 + 'px', top: b.top - 6 + 'px', width: b.width + 12 + 'px', height: b.height + 12 + 'px' });
+  tip.replaceChildren(el('h4', null, `${i + 1}/${GUIDE.length} · ${title}`), el('div', null, text));
+  const nav = el('div'); nav.style.marginTop = '8px';
+  const nx = el('button', 'wbtn pri', i === GUIDE.length - 1 ? '끝' : '다음'); nx.onclick = () => guide(i + 1);
+  const sk = el('button', 'wbtn', '건너뛰기'); sk.onclick = () => guide(-1); nav.append(nx, sk); tip.append(nav);
+  tip.style.display = 'block'; const tb = tip.getBoundingClientRect();
+  let top = b.bottom + 14; if (top + tb.height > innerHeight) top = b.top - tb.height - 14;
+  Object.assign(tip.style, { left: Math.min(Math.max(8, b.left), innerWidth - 316) + 'px', top: Math.max(8, top) + 'px' }); nx.focus();
+}
+$('#guideBtn').onclick = ev => { ev.stopPropagation(); const m = $('#guideMenu'); if (m.style.display === 'block') { m.style.display = 'none'; return; }
+  m.replaceChildren(...[['처음부터 둘러보기', 0], ...GUIDE.map((g, i) => [g[1], i])].map(([t, i], k) => { const b = el('button', null, k === 0 ? '▶ ' + t : t); b.onclick = () => { m.style.display = 'none'; k === 0 ? guide(0) : guideOne(i); }; return b; })); m.style.display = 'block'; };
+function guideOne(i) { guide(i); const nx = $('#tip .wbtn.pri'); if (nx) { nx.textContent = '닫기'; nx.onclick = () => guide(-1); } }
+addEventListener('click', () => $('#guideMenu').style.display = 'none');
+
+$('#logBtn').onclick = openLog; $('#chatlog').onclick = openLog; $('#logClose').onclick = () => $('#logWin').style.display = 'none'; $('#logSearch').oninput = renderLog;
+addEventListener('keydown', ev => { if (ev.key === 'Escape') $('#logWin').style.display = 'none'; });
+
+// ── 시작 ──
+render();
+addEmp({ id: 'co', name: '코디네이터', role: 'coordinator', model: 'Sonnet', home: 'ceo' });
+say(emps[0], '❓', '결재함부터 봐 주세요', 99999);
+render(); renderBuild(); applyZoom();
+log(`사무실 문을 열었어요. 결재함에 시작 설정 질문 ${decisions.length}건이 있어요`);
+requestAnimationFrame(frame);
+setTimeout(() => guide(0), 700);
+setInterval(() => { if (speed) { usage.ctx = Math.min(95, usage.ctx + .3); renderTop(); } }, 3000);
+</script>
+</body>
+</html>
