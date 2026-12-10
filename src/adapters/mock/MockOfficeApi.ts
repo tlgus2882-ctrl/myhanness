@@ -93,6 +93,8 @@ export class MockOfficeApi implements OfficeApi {
     return () => { set.delete(fn); };
   }
   private install(tool: ToolEntry, room: RoomId) {
+    if (this.state.installed.includes(tool.id) || (tool.custom && this.state.tools.some(t => t.id === tool.id))) throw new Error('이미 설치되어 있어요');
+    if (!this.state.rooms.some(r => r.id === room)) throw new Error(`없는 방: ${room}`);
     this.ran.push(tool.install.argv);
     const s = this.state;
     const installed = [...s.installed, tool.id];
@@ -226,6 +228,7 @@ export class MockOfficeApi implements OfficeApi {
     const rule = denyRule(tool);
     assertWritable('.claude/settings.json');
     return this.pending('도구', `${tool.name} 연결 끊기`, ['.claude/settings.json', `permissions.deny += "${rule}"`], () => {
+      if (toolState(toolId, this.state.installed, this.state.disconnected) !== 'connected') throw new Error('연결된 도구가 아니에요');
       this.set({ disconnected: [...this.state.disconnected, toolId] });
       this.edit(e => ({ ...e, tools: e.tools.filter(t => t !== toolId) }));
     });
@@ -235,6 +238,7 @@ export class MockOfficeApi implements OfficeApi {
     if (!this.state.disconnected.includes(toolId)) throw new Error('끊어진 도구가 아니에요');
     assertWritable('.claude/settings.json');
     return this.pending('도구', `${tool.name} 다시 연결`, ['.claude/settings.json', `permissions.deny -= "${denyRule(tool)}"`], () => {
+      if (!this.state.disconnected.includes(toolId)) throw new Error('끊어진 도구가 아니에요');
       this.set({ disconnected: this.state.disconnected.filter(t => t !== toolId) });
       this.edit(e => ({ ...e, tools: this.limits(e) ? this.connectedMcp() : [] }));
     });
@@ -245,8 +249,9 @@ export class MockOfficeApi implements OfficeApi {
     const argv = uninstallArgv(tool);
     if (!argv) throw new Error('지우는 방법을 알 수 없는 도구예요');
     return this.pending('도구', `${tool.name} 삭제`, [argv.join(' ')], () => {
-      this.ran.push(argv);
       const s = this.state;
+      if (!s.installed.includes(toolId)) throw new Error('설치된 도구가 아니에요');
+      this.ran.push(argv);
       this.set({
         installed: s.installed.filter(t => t !== toolId), disconnected: s.disconnected.filter(t => t !== toolId),
         placements: s.placements.filter(p => p.toolId !== toolId), tools: tool.custom ? s.tools.filter(t => t.id !== toolId) : s.tools,
@@ -257,6 +262,8 @@ export class MockOfficeApi implements OfficeApi {
   async requestAddEmployee(input: { role: Employee['role']; name: string; tool: string; model: string; room: RoomId }) {
     const name = input.name.trim();
     if (!name) throw new Error('이름을 입력해 주세요');
+    if (/[/\\\n\r;&|`$<>]|\.\./.test(name)) throw new Error('이름에 쓸 수 없는 글자가 있어요 (/ \\ .. ; & | ` $ < > 줄바꿈)');
+    if (this.state.staff.some(e => e.name === name)) throw new Error('이미 있는 이름이에요');
     const rt = this.state.runtimes.find(r => r.name === input.tool);
     if (!rt) throw new Error(`없는 AI 프로그램: ${input.tool}`);
     if (!workRooms(this.state.rooms).some(r => r.id === input.room)) throw new Error('배정할 수 없는 방이에요');
@@ -264,6 +271,8 @@ export class MockOfficeApi implements OfficeApi {
     assertWritable(file);
     const roomName = this.room(input.room).name;
     return this.pending('직원', `${name} 채용`, [file, `---\nname: ${name}\nmodel: ${input.model}\n---`, `harness-team.json: ${name} → ${roomName}`], () => {
+      if (this.state.staff.some(x => x.name === name)) throw new Error('이미 있는 이름이에요');
+      if (!workRooms(this.state.rooms).some(r => r.id === input.room)) throw new Error('배정할 수 없는 방이에요');
       const e: Employee = {
         id: `${input.role}-${++this.seq}`, role: input.role, name, model: input.model, tool: input.tool, status: '대기 중',
         home: input.room, at: input.room, activity: null, tools: rt.limitTools ? this.connectedMcp() : [],
@@ -276,14 +285,20 @@ export class MockOfficeApi implements OfficeApi {
     const gone = ids.map(id => ok.find(e => e.id === id) ?? this.fail(`내보낼 수 없는 직원: ${id}`));
     return this.pending('직원', `${gone.map(e => e.name).join(', ')} 내보내기`,
       gone.flatMap(e => [`.claude/agents/${e.name}.md 삭제`, `harness-team.json: ${e.name} 항목 삭제`]),
-      () => this.set({ staff: this.state.staff.filter(e => !ids.includes(e.id)) }));
+      () => {
+        if (ids.some(id => !removable(this.state.staff).some(e => e.id === id))) throw new Error('이미 없는 직원이 있어요');
+        this.set({ staff: this.state.staff.filter(e => !ids.includes(e.id)) });
+      });
   }
   private fail(msg: string): never { throw new Error(msg); }
   async requestAddRuntime(input: { name: string; cmd: string; signal: 'json' | 'text'; models: string }) {
     const rt = validateRuntime(input, this.state.runtimes);
     if ('error' in rt) throw new Error(rt.error);
     return this.pending('도구', `${rt.name} 프로그램 추가`, [`harness-team.json: runtimes += ${rt.name}`, `실행: ${rt.argv.join(' ')}`],
-      () => this.set({ runtimes: [...this.state.runtimes, rt] }));
+      () => {
+        if (this.state.runtimes.some(r => r.name === rt.name)) throw new Error('이미 있는 이름이에요');
+        this.set({ runtimes: [...this.state.runtimes, rt] });
+      });
   }
   async requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>) {
     const { rooms, staff } = this.state;
@@ -292,12 +307,17 @@ export class MockOfficeApi implements OfficeApi {
     const names = (rs: RoomId[]) => rs.map(id => rooms.find(r => r.id === id)?.name ?? id).join(', ');
     return this.pending('직원', `${names(ids)} 지우기`,
       [`지울 방: ${names(ids)}`, ...Object.keys(homes).map(id => `${this.emp(id).name} → ${names([moves[id]])}`)], () => {
-        const fallback = workRooms(left)[0].id;
+        const cur = this.state, gone = new Set(ids);
+        const now = Object.fromEntries(cur.staff.filter(e => e.home && gone.has(e.home)).map(e => [e.id, e.home!]));
+        const dest = (e: Employee) => (moves[e.id] && !gone.has(moves[e.id]) ? moves[e.id] : suggestRoom(e.role, cur.rooms, gone)!);
+        const to = Object.fromEntries(cur.staff.filter(e => e.id in now).map(e => [e.id, dest(e)]));
+        const rooms = removeRooms(cur.rooms, ids, now, to); // 지금 상태로 다시 확인
+        const fallback = workRooms(rooms)[0].id;
         this.set({
-          rooms: left, placements: this.state.placements.filter(p => !ids.includes(p.room)),
+          rooms, placements: this.state.placements.filter(p => !ids.includes(p.room)),
           tools: this.state.tools.map(t => (ids.includes(t.home) ? { ...t, home: fallback } : t)),
         });
-        this.edit(e => (e.home && ids.includes(e.home) ? { ...e, home: moves[e.id], at: moves[e.id], seat: undefined } : e));
+        this.edit(e => (e.home && ids.includes(e.home) ? { ...e, home: to[e.id], at: to[e.id], seat: undefined } : e));
       });
   }
 }
