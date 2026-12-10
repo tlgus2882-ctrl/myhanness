@@ -9,6 +9,9 @@ import { BuildMenu, type Tab } from './BuildMenu';
 import { AddRoom, RemoveRooms, RoomWindow } from './RoomWindows';
 import { ROLE_KO, AddEmployee, AddRuntime, EmployeeWindow, RemoveEmployees } from './StaffWindows';
 import { CustomToolWindow, FurnitureWindow, InstallWindow, ToolStateWindow } from './ToolWindows';
+import { InboxWindow } from './InboxWindow';
+import { ChatBar } from './ChatBar';
+import { LogWindow } from './LogWindow';
 import './app.css';
 
 export function App({ api }: { api: OfficeApi }) {
@@ -32,7 +35,10 @@ export function App({ api }: { api: OfficeApi }) {
       <TopBar api={api} state={state} zoom={zoom} setZoom={setZoom} speed={speed} setSpeed={setSpeed} onGuide={() => setOpenWindow({ kind: 'guide' })} />
       <main><OfficeView state={state} api={api} zoom={zoom} setZoom={setZoom} speed={speed} selectedRoom={selectedRoom} setSelectedRoom={setSelectedRoom} open={setOpenWindow} /></main>
       <BuildMenu api={api} state={state} selectedRoom={selectedRoom} open={setOpenWindow} tab={tab} setTab={setTab} />
-      {openWindow?.kind === 'room' && win ? <RoomWindow {...ctx} roomId={openWindow.roomId} setSelected={setSelectedRoom} openTools={() => setTab('도구')} />
+      <ChatBar api={api} state={state} open={setOpenWindow} />
+      {openWindow?.kind === 'inbox' ? <InboxWindow api={api} state={state} onClose={close} open={setOpenWindow} />
+        : openWindow?.kind === 'log' ? <LogWindow state={state} onClose={close} />
+        : openWindow?.kind === 'room' && win ? <RoomWindow {...ctx} roomId={openWindow.roomId} setSelected={setSelectedRoom} openTools={() => setTab('도구')} />
         : openWindow?.kind === 'addRoom' ? <AddRoom {...ctx} />
         : openWindow?.kind === 'removeRooms' ? <RemoveRooms {...ctx} />
         : openWindow?.kind === 'addEmployee' ? <AddEmployee {...ctx} />
@@ -51,7 +57,7 @@ export function App({ api }: { api: OfficeApi }) {
 function titleOf(w: WindowSpec | null, s: OfficeState): { title: string } | null | undefined {
   if (!w) return null;
   if (w.kind === 'guide') return { title: '가이드' };
-  const fixed: Partial<Record<WindowSpec['kind'], string>> = { removeEmployees: '직원 제거', addRuntime: '다른 AI 추가', customTool: '목록에 없는 도구' };
+  const fixed: Partial<Record<WindowSpec['kind'], string>> = { inbox: '결재함', log: '기록', removeEmployees: '직원 제거', addRuntime: '다른 AI 추가', customTool: '목록에 없는 도구' };
   if (fixed[w.kind]) return { title: fixed[w.kind]! };
   if (w.kind === 'install') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} 설치` };
   if (w.kind === 'toolState') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} ${{ disconnect: '연결 끊기', reconnect: '다시 연결', delete: '지우기' }[w.action]}` };
