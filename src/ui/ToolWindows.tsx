@@ -9,7 +9,7 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const preStyle = { color: THEME.ink, background: THEME.paper, padding: 6, whiteSpace: 'pre-wrap' } as const;
 
 /** 확인 버튼 하나 + 취소. 끝날 때까지 버튼을 잠근다 (실패하면 다시 풀린다). */
-function Confirm({ label, run, onClose, disabled }: { label: string; run: () => Promise<void>; onClose: () => void; disabled?: boolean }) {
+export function Confirm({ label, run, onClose, disabled }: { label: string; run: () => Promise<void>; onClose: () => void; disabled?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const go = async () => { setBusy(true); try { await run(); onClose(); } catch (e) { setErr(msg(e)); setBusy(false); } };

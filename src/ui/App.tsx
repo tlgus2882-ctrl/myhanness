@@ -7,7 +7,7 @@ import { OfficeView } from './OfficeView';
 import type { WindowSpec } from './windows';
 import { BuildMenu, type Tab } from './BuildMenu';
 import { AddRoom, RemoveRooms, RoomWindow } from './RoomWindows';
-import { AddEmployee } from './StaffWindows';
+import { ROLE_KO, AddEmployee, AddRuntime, EmployeeWindow, RemoveEmployees } from './StaffWindows';
 import { CustomToolWindow, FurnitureWindow, InstallWindow, ToolStateWindow } from './ToolWindows';
 import './app.css';
 
@@ -36,6 +36,9 @@ export function App({ api }: { api: OfficeApi }) {
         : openWindow?.kind === 'addRoom' ? <AddRoom {...ctx} />
         : openWindow?.kind === 'removeRooms' ? <RemoveRooms {...ctx} />
         : openWindow?.kind === 'addEmployee' ? <AddEmployee {...ctx} />
+        : openWindow?.kind === 'employee' && win ? <EmployeeWindow key={openWindow.employeeId} {...ctx} employeeId={openWindow.employeeId} open={setOpenWindow} />
+        : openWindow?.kind === 'removeEmployees' ? <RemoveEmployees key={(openWindow.ids ?? []).join()} {...ctx} ids={openWindow.ids} />
+        : openWindow?.kind === 'addRuntime' ? <AddRuntime {...ctx} />
         : openWindow?.kind === 'furniture' && win ? <FurnitureWindow key={openWindow.placementId} {...ctx} placementId={openWindow.placementId} open={setOpenWindow} />
         : openWindow?.kind === 'install' ? <InstallWindow key={openWindow.toolId} {...ctx} toolId={openWindow.toolId} selectedRoom={selectedRoom} />
         : openWindow?.kind === 'toolState' ? <ToolStateWindow key={`${openWindow.toolId}:${openWindow.action}`} {...ctx} toolId={openWindow.toolId} action={openWindow.action} />
@@ -53,7 +56,7 @@ function titleOf(w: WindowSpec | null, s: OfficeState): { title: string } | null
   if (w.kind === 'install') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} 설치` };
   if (w.kind === 'toolState') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} ${{ disconnect: '연결 끊기', reconnect: '다시 연결', delete: '지우기' }[w.action]}` };
   if (w.kind === 'room') { const r = s.rooms.find(x => x.id === w.roomId); return r && { title: `🚪 ${r.name}` }; }
-  if (w.kind === 'employee') { const e = s.staff.find(x => x.id === w.employeeId); return e && { title: e.name }; }
+  if (w.kind === 'employee') { const e = s.staff.find(x => x.id === w.employeeId); return e && { title: `${e.name} · ${ROLE_KO[e.role]}` }; }
   if (w.kind !== 'furniture') return null;
   const p = s.placements.find(x => x.id === w.placementId);
   return p && { title: s.tools.find(t => t.id === p.toolId)?.name ?? p.toolId };

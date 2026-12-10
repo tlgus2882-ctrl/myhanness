@@ -5,7 +5,7 @@ export type Values = Record<string, string>;
 export interface Field {
   key: string; label: string; type?: 'text' | 'select';
   options?: (v: Values) => { value: string; label: string }[];
-  dep?: string; reset?: boolean; // dep 칸이 바뀌면 옵션을 다시 만들고, reset이면 첫 옵션으로
+  hint?: string; dep?: string; reset?: boolean; // dep 칸이 바뀌면 옵션을 다시 만들고, reset이면 첫 옵션으로
 }
 interface Props { title: string; fields: Field[]; preview: (v: Values) => string[]; okLabel: string; onOk: (v: Values) => Promise<void>; onClose: () => void; warn?: string }
 
@@ -33,7 +33,8 @@ export function FormWindow({ title, fields, preview, okLabel, onOk, onClose, war
           <label htmlFor={`${id}${f.key}`}>{f.label}</label>
           {f.type === 'select'
             ? <select id={`${id}${f.key}`} value={v[f.key]} onChange={e => set(f.key, e.target.value)}>{f.options!(v).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-            : <input id={`${id}${f.key}`} value={v[f.key]} onChange={e => set(f.key, e.target.value)} />}
+            : <input id={`${id}${f.key}`} value={v[f.key]} onChange={e => set(f.key, e.target.value)} aria-describedby={f.hint ? `${id}${f.key}h` : undefined} />}
+          {f.hint && <small id={`${id}${f.key}h`}> {f.hint}</small>}
         </div>
       ))}
       <section aria-label="바뀔 것"><b>바뀔 것</b><ul>{preview(v).map((l, i) => <li key={i}>{l}</li>)}</ul></section>
