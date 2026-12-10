@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const doc = readFileSync('templates/HARNESS.md', 'utf8');
 
-test('제목이 v1.2', () => assert.match(doc.split('\n')[0], /^# 내 하네스 구조 v1\.2$/));
+test('제목이 v1.3', () => assert.match(doc.split('\n')[0], /^# 내 하네스 구조 v1\.3$/));
 test('시작 설정 순서', () => assert.ok(doc.includes('유형 → 수준 → 팀 규모 → 저장소')));
 test('큰 구성', () => assert.ok(doc.includes('코디네이터 → 오퍼레이터 → 워커')));
 test('작은 구성', () => assert.ok(doc.includes('코디네이터 → 워커')));
