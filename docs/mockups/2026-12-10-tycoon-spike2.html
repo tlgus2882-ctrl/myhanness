@@ -45,6 +45,7 @@
   .desk.big::before { left: 25px; }
   .plate { position: absolute; font-size: 10px; background: #f5d142; color: #222; padding: 0 4px; border-radius: 2px; font-weight: 700; }
   .furn { position: absolute; background: none; border: 0; padding: 0; text-align: center; color: #fff; font-size: 10px; }
+  .furn.off .art { filter: grayscale(1) brightness(.6); } .furn.off { opacity: .8; }
   .furn .art { width: 30px; height: 30px; margin: 0 auto 1px; border-radius: 3px; display: grid; place-items: center; font-size: 17px; box-shadow: 0 3px 0 #0006; }
   .furn:hover .art { outline: 2px solid #ffd34d; }
   .mailbox { position: absolute; background: none; border: 0; padding: 0; }
@@ -178,7 +179,15 @@ const TOOLS = {
   Context7: { icon: '📚', bg: '#6b4a2a', type: 'MCP', argv: 'claude mcp add --scope local context7 -- npx -y @upstash/context7-mcp@4.9.8', home: 'advice' },
   Serena:   { icon: '🧭', bg: '#3a6a8a', type: 'MCP', argv: 'claude mcp add --scope local serena -- uvx --from git+https://github.com/oraios/serena@v2.1.0 serena', home: 'teamA' },
 };
-let installed = new Set(['GitHub', 'Notion', 'Vercel']);
+let installed = new Set(['GitHub', 'Notion', 'Vercel']), off = new Set(); // 연결됨 = installed − off, 연결 안 됨 = off, 미설치 = 나머지
+const isOn = t => installed.has(t) && !off.has(t);
+const toolState = t => isOn(t) ? '연결됨' : off.has(t) ? '연결 안 됨' : '미설치';
+// 연결 끊기·다시 연결은 지우지 않고 막기만 한다: MCP는 그 서버 도구 전체, CLI는 그 명령을 deny
+const denyRule = n => TOOLS[n].type === 'MCP' ? `mcp__${n.toLowerCase()}` : `Bash(${(TOOLS[n].argv.split(' ').pop().split('/').pop().replace('-cli', ''))} *)`;
+function uninstallCmd(n) { const a = TOOLS[n].argv.split(' ');
+  if (TOOLS[n].type === 'MCP') return `claude mcp remove ${n.toLowerCase()}`;
+  if (a[0] === 'brew') return `brew uninstall ${a.pop()}`; if (a[0] === 'npm' || a[0] === 'pnpm') return `${a[0]} uninstall -g ${a.pop()}`; if (a[0] === 'pipx') return `pipx uninstall ${a.pop()}`;
+  return null; }
 let placed = [ { tool: 'GitHub', room: 'teamA' }, { tool: 'Notion', room: 'ceo' }, { tool: 'Vercel', room: 'server' } ];
 const toolLog = { GitHub: ['09:00 gh issue list --label P1  → 이슈 4건'], Notion: ['09:00 notion-fetch "내 하네스 구조" → v1.2'], Vercel: ['(아직 기록 없음)'] };
 
@@ -325,7 +334,7 @@ function tickAI() {
 function goTo(e, roomId, then) { const r = R(roomId); if (!r) return; route(e, roomId, [(r.x + 1.5 + Math.random() * (r.w - 3)) * T, (r.y + 2.5 + Math.random() * (r.h - 3.5)) * T]); e.onArrive = then; }
 const whereIs = role => emps.find(x => x.role === role && R(x.home))?.home; // 옮겨 간 어드바이저·리뷰어를 찾아간다
 function goHome(e) { setTimeout(() => { if (!e.home) return; route(e, e.home, seat(e)); e.onArrive = () => { e.status = '대기 중'; e.icon = ''; e.bubble = ''; }; }, 1500); }
-function useTool(e, tool, cmd) { if (!installed.has(tool)) return; (toolLog[tool] ||= []); if (toolLog[tool][0]?.startsWith('(')) toolLog[tool] = []; toolLog[tool].push(`${clockStr()} ${e.name}: ${cmd}`); }
+function useTool(e, tool, cmd) { if (!isOn(tool)) return; (toolLog[tool] ||= []); if (toolLog[tool][0]?.startsWith('(')) toolLog[tool] = []; toolLog[tool].push(`${clockStr()} ${e.name}: ${cmd}`); }
 function newDecision() {
   const pool = [
     { q: '다음에 어떤 이슈부터 할까요?', cards: [{ t: '#14 로그인 오류', d: 'P0 · 핵심 흐름이 막혀요', rec: true }, { t: '#9 버튼 문구', d: 'P2 · 외형 개선' }] },
@@ -367,7 +376,7 @@ function render() {
   const perRoom = {};
   for (const p of placed) {
     const r = R(p.room); if (!r) continue; const i = perRoom[r.id] = (perRoom[r.id] || 0) + 1, t = TOOLS[p.tool];
-    const f = el('button', 'furn'); f.setAttribute('aria-label', `${p.tool} 가구`); const a = el('div', 'art', t.icon); a.style.background = t.bg; f.append(a, el('div', null, p.tool));
+    const f = el('button', 'furn' + (off.has(p.tool) ? ' off' : '')); f.setAttribute('aria-label', `${p.tool} 가구, ${toolState(p.tool)}`); const a = el('div', 'art', t.icon); a.style.background = t.bg; f.append(a, el('div', null, off.has(p.tool) ? `${p.tool} (연결 안 됨)` : p.tool));
     if (p.rx == null) { p.rx = r.w - 1.4 * i; p.ry = .6; } p.rx = Math.max(.2, Math.min(p.rx, r.w - 1.2)); p.ry = Math.max(.6, Math.min(p.ry, r.h - 1.4));
     Object.assign(f.style, { left: (r.x + p.rx) * T + 'px', top: (r.y + p.ry) * T + 'px' }); f.title = `${p.tool} · 끌어서 옮기고, 누르면 기록`;
     itemDrag(f, (dx, dy) => { p.rx += dx; p.ry += dy; render(); }, () => openFurn(p)); world.append(f);
@@ -484,14 +493,15 @@ function openEmp(e) {
   w.append(el('div', 'sec', '쓸 수 있는 도구 (MCP·CLI)'));
   const box = el('div'); w.append(box);
   function renderTools() {
-    box.replaceChildren(el('div', 'ro', '설치됨'));
-    for (const t of [...installed]) {
+    box.replaceChildren(el('div', 'ro', '연결됨'));
+    for (const t of [...installed].filter(isOn)) {
       const r = el('label', 'row'); r.append(el('span', null, `${TOOLS[t].icon} ${t} (${TOOLS[t].type})`));
       if (TOOLS[t].type === 'CLI') r.append(el('span', 'ro', 'Bash로 사용'));
       else { const c = el('input'); c.type = 'checkbox'; c.checked = e.tools.has(t); c.disabled = !RUNTIMES[e.tool].limit; c.onchange = () => { c.checked ? e.tools.add(t) : e.tools.delete(t); conlog(e, `${t} ${c.checked ? '허용' : '막음'}`); }; r.append(c); }
       box.append(r);
     }
     if (!RUNTIMES[e.tool].limit) box.append(el('div', 'ro', `${e.tool}는 직원별 도구 제한을 지원하지 않아요`));
+    if (off.size) { box.append(el('div', 'ro', '연결 안 됨 · 회사 전체에서 꺼 둔 도구')); for (const t of off) { const r = el('div', 'row'); r.append(el('span', null, `${TOOLS[t].icon} ${t}`)); const b = el('button', 'wbtn', '다시 연결'); b.onclick = () => openToolState(t, 'on'); r.append(b); box.append(r); } }
     box.append(el('div', 'ro', '미설치'));
     for (const t of Object.keys(TOOLS).filter(t => !installed.has(t))) { const r = el('div', 'row'); r.append(el('span', null, `${TOOLS[t].icon} ${t}`)); const b = el('button', 'wbtn', '설치하기'); b.onclick = () => confirmInstall(t, TOOLS[t].home); r.append(b); box.append(r); }
   }
@@ -522,9 +532,28 @@ function openFurn(p) {
   w.append(el('div', 'ro', `${t.type} · 보기 전용 기록 (명령은 여기서 실행하지 않아요)`));
   const con = el('div', 'console'); con.textContent = (toolLog[p.tool] || ['(아직 기록 없음)']).join('\n'); w.append(con);
   const rm = el('button', 'wbtn', '이 자리에서 치우기'); rm.onclick = () => { placed.splice(placed.indexOf(p), 1); log(`${p.tool}를 ${R(p.room).name}에서 치웠어요 (연결은 그대로)`); closeWins(); render(); renderBuild(); };
-  const un = el('button', 'wbtn', '연결 끊기…'); un.onclick = () => { const w2 = win(`${p.tool} 연결 끊기`, innerWidth / 2 - 165, 120); w2.append(el('div', null, '실행할 명령'), el('pre', 'cmd', t.type === 'MCP' ? `claude mcp remove ${p.tool.toLowerCase()}` : `brew uninstall ${t.argv.split(' ').pop()}`));
-    const ok = el('button', 'wbtn pri', '실행'); ok.onclick = () => { installed.delete(p.tool); placed = placed.filter(x => x.tool !== p.tool); log(`🔌 ${p.tool} 연결을 끊었어요 (시험판: 실제로는 아무것도 안 함)`); closeWins(); render(); renderBuild(); }; const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w2.append(ok, no); };
-  w.append(rm, un);
+  const sw = el('button', 'wbtn', off.has(p.tool) ? '다시 연결…' : '연결 끊기…'); sw.onclick = () => openToolState(p.tool, off.has(p.tool) ? 'on' : 'off');
+  const del = el('button', 'wbtn', '삭제…'); del.onclick = () => openToolState(p.tool, 'delete');
+  w.append(el('div', 'ro', `지금: ${toolState(p.tool)}`));
+  w.append(rm, sw, del);
+}
+// 연결 끊기(off) · 다시 연결(on) · 삭제(delete): 바뀔 것을 보이고 확인
+function openToolState(n, act) {
+  const t = TOOLS[n], title = { off: '연결 끊기', on: '다시 연결', delete: '삭제' }[act], w = win(`${t.icon} ${n} ${title}`, innerWidth / 2 - 165, 100);
+  if (act === 'delete') {
+    const cmd = uninstallCmd(n);
+    w.append(el('div', null, '프로그램을 실제로 지워요. 다시 쓰려면 설치부터 해야 해요.'), el('div', 'ro', '실행할 명령'), el('pre', 'cmd', cmd || '(직접 추가한 도구라 지우는 명령을 알 수 없어요. 그 프로그램의 제거 방법을 따라 주세요)'));
+    if (off.has(n)) w.append(el('div', 'ro', `.claude/settings.json의 deny에서 ${denyRule(n)}도 함께 빼요`));
+  } else {
+    w.append(el('div', null, act === 'off' ? '지우지 않고, 모든 직원이 이 도구를 못 쓰게 막아요. 다시 연결하면 설치 없이 바로 돌아와요.' : '막아 둔 것을 풀어요. 설치는 그대로라 바로 쓸 수 있어요.'),
+      el('div', 'ro', '바뀔 것'), el('pre', 'cmd', `.claude/settings.json\npermissions.deny ${act === 'off' ? '+=' : '-='} "${denyRule(n)}"`));
+  }
+  const ok = el('button', 'wbtn pri', act === 'delete' ? '삭제' : title); ok.onclick = () => {
+    if (act === 'off') { off.add(n); log(`🔌 ${n} 연결을 끊었어요 (설치는 그대로 · 시험판: 실제로는 아무것도 안 함)`); }
+    if (act === 'on') { off.delete(n); log(`🔗 ${n}를 다시 연결했어요`); }
+    if (act === 'delete') { installed.delete(n); off.delete(n); placed = placed.filter(x => x.tool !== n); emps.forEach(e => e.tools.delete(n)); log(`🗑 ${n}를 삭제했어요 (시험판: 실제로는 아무것도 안 함)`); }
+    closeWins(); render(); renderBuild(); };
+  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w.append(ok, no);
 }
 function confirmInstall(tool, roomId) {
   const t = TOOLS[tool], w = win(`${tool} 설치 확인`, innerWidth / 2 - 165, 100);
@@ -537,6 +566,7 @@ function confirmInstall(tool, roomId) {
 function dropTool(tool, roomId) {
   if (!TOOLS[tool] || !R(roomId)) return;
   if (!installed.has(tool)) return confirmInstall(tool, roomId);
+  if (off.has(tool)) return openToolState(tool, 'on');
   if (placed.some(p => p.tool === tool && p.room === roomId)) return log(`${tool}는 이미 ${R(roomId).name}에 있어요`);
   placed.push({ tool, room: roomId }); log(`📋 ${tool}를 ${R(roomId).name}에도 놓았어요 (복사, 설치는 그대로 1번)`); render();
 }
@@ -608,8 +638,9 @@ function renderBuild() {
       c.title = un ? '누르면 설치 확인 창이 떠요' : (sr ? `누르면 ${sr.name}에 놓여요` : '먼저 사무실에서 방을 눌러 주세요');
       c.onclick = () => { if (un) return confirmInstall(t, sr ? sr.id : TOOLS[t].home); if (!sr) return log(`${t}를 놓을 방을 먼저 사무실에서 눌러 주세요`); dropTool(t, sr.id); }; return c; };
     body.append(grp(sr ? `고른 방: ${sr.name} · 도구를 누르면 여기에 놓여요` : '먼저 사무실에서 방을 누르세요', []),
-      grp('설치됨', [...installed].map(t => chip(t))),
-      grp('미설치 · 누르면 설치 확인 후 설치됨으로', [...Object.keys(TOOLS).filter(t => !installed.has(t)).map(t => chip(t, true)), addChip('목록에 없는 도구', () => openCustom(''))]));
+      grp('연결됨', [...installed].filter(isOn).map(t => chip(t))),
+      grp('연결 안 됨 · 누르면 다시 연결', [...off].map(t => { const c = chip(t); c.classList.add('un'); c.title = '누르면 다시 연결 확인 창이 떠요'; c.onclick = () => openToolState(t, 'on'); return c; }).concat(off.size ? [] : [el('span', 'ro', '없어요')])),
+      grp('미설치 · 누르면 설치 확인 후 연결됨으로', [...Object.keys(TOOLS).filter(t => !installed.has(t)).map(t => chip(t, true)), addChip('목록에 없는 도구', () => openCustom(''))]));
   } else if (tab === 'rooms') {
     const chip = r => { const c = el('button', 'chip' + (selRoom === r.id ? ' sel' : '')); const d = el('span', 'dot'); d.style.background = KIND[r.kind].floor; c.append(d, el('span', null, r.name), el('small', 'ro', `${r.w}×${r.h}`)); c.onclick = () => { selRoom = r.id; render(); renderBuild(); showRoom(r); openRoom(r); }; return c; };
     const rm = el('button', 'chip rm', '－ 방 제거'); rm.onclick = openRemoveRooms;
