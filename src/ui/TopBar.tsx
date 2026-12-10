@@ -1,0 +1,42 @@
+import { useEffect, useState } from 'react';
+import type { OfficeApi, OfficeState } from '../app/OfficeApi';
+import { meter } from '../domain/meters';
+
+const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+function Meter({ icon, label, used }: { icon: string; label: string; used: number | null }) {
+  const m = meter(used);
+  return <span className={`meter ${m?.tone ?? 'ok'}`} aria-label={label}>{m ? `${icon}${m.left}%` : '알 수 없음'}</span>;
+}
+
+interface Props { api: OfficeApi; state: OfficeState; zoom: number; setZoom: (z: number) => void; speed: number; setSpeed: (s: number) => void; onGuide: () => void }
+
+export function TopBar({ api, state, zoom, setZoom, speed, setSpeed, onGuide }: Props) {
+  const [now, setNow] = useState(clock);
+  useEffect(() => { const t = setInterval(() => setNow(clock()), 60_000); return () => clearInterval(t); }, []);
+  const { usage } = state;
+  return (
+    <header className="topbar">
+      <time aria-label="지금 시각" className="clock">{now}</time>
+      <span className="group">
+        {[1, 2, 4].map((s) => <button key={s} className={s === speed ? 'on' : ''} aria-pressed={s === speed} onClick={() => setSpeed(s)}>{s}x</button>)}
+      </span>
+      <Meter icon="⚡" label="5시간 남은 양" used={usage.fiveHour} />
+      <Meter icon="🗓" label="주간 남은 양" used={usage.weekly} />
+      <Meter icon="🧠" label="컨텍스트 남은 양" used={usage.context} />
+      <span className="stages">
+        {state.stages.map((s) => <span key={s} className={s === state.stage ? 'now' : ''}>{s === state.stage && state.progress !== null ? `${s} ${state.progress}%` : s}</span>)}
+      </span>
+      <span className="spacer" />
+      <select aria-label="표시 단계" value={state.displayLevel} onChange={(e) => api.setDisplayLevel(Number(e.target.value) as 1 | 2 | 3)}>
+        {state.availableLevels.map((l) => <option key={l} value={l}>{l}단계</option>)}
+      </select>
+      <button onClick={onGuide}>가이드</button>
+      <span className="group">
+        <button aria-label="축소" onClick={() => setZoom(Math.max(0.5, zoom - 0.25))}>−</button>
+        <span aria-label="확대 비율">{Math.round(zoom * 100)}%</span>
+        <button aria-label="확대" onClick={() => setZoom(Math.min(2, zoom + 0.25))}>＋</button>
+      </span>
+    </header>
+  );
+}

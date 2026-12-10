@@ -30,7 +30,7 @@ test('창은 Esc와 ✕로 닫히고 높이가 화면 안에 묶인다', async (
   window.innerHeight = 1000;
   const onClose = vi.fn();
   render(<Window title="테스트" y={500} onClose={onClose}><p>내용</p></Window>);
-  expect(screen.getByRole('dialog').style.maxHeight).toBe('calc(100vh - 508px)');
+  expect(screen.getByRole('dialog').style.maxHeight).toMatch(/^calc\((100vh - 508px|-508px \+ 100vh)\)$/); // jsdom이 calc를 다시 쓴다
   await userEvent.keyboard('{Escape}'); expect(onClose).toHaveBeenCalledTimes(1);
   await userEvent.click(screen.getByLabelText('닫기')); expect(onClose).toHaveBeenCalledTimes(2);
 });
