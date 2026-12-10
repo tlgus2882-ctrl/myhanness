@@ -12,6 +12,7 @@ import { CustomToolWindow, FurnitureWindow, InstallWindow, ToolStateWindow } fro
 import { InboxWindow } from './InboxWindow';
 import { ChatBar } from './ChatBar';
 import { LogWindow } from './LogWindow';
+import { GuideMenu, GuideStep, SEEN_KEY, STEPS, type GuideState } from './Guide';
 import './app.css';
 
 export function App({ api }: { api: OfficeApi }) {
@@ -21,6 +22,8 @@ export function App({ api }: { api: OfficeApi }) {
   const [openWindow, setOpenWindow] = useState<WindowSpec | null>(null); // 한 번에 창 하나
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('도구');
+  const [guide, setGuide] = useState<GuideState>(() => (localStorage.getItem(SEEN_KEY) ? null : { tour: true, i: 0 }));
+  const endGuide = () => { localStorage.setItem(SEEN_KEY, '1'); setGuide(null); };
   useEffect(() => { // Esc: 열린 창이 없을 때만 방 선택 해제 (창은 Window가 닫는다)
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !openWindow) setSelectedRoom(null); };
     window.addEventListener('keydown', h);
@@ -32,7 +35,9 @@ export function App({ api }: { api: OfficeApi }) {
   const ctx = { api, state, onClose: close };
   return (
     <>
-      <TopBar api={api} state={state} zoom={zoom} setZoom={setZoom} speed={speed} setSpeed={setSpeed} onGuide={() => setOpenWindow({ kind: 'guide' })} />
+      <TopBar api={api} state={state} zoom={zoom} setZoom={setZoom} speed={speed} setSpeed={setSpeed} onGuide={() => setGuide(g => (g === 'menu' ? null : 'menu'))} />
+      {guide === 'menu' && <GuideMenu onClose={() => setGuide(null)} onPick={(i) => setGuide(i === 'all' ? { tour: true, i: 0 } : { tour: false, i })} />}
+      {guide && guide !== 'menu' && <GuideStep key={`${guide.tour}${guide.i}`} i={guide.i} tour={guide.tour} onNext={() => setGuide({ tour: true, i: Math.min(guide.i + 1, STEPS.length - 1) })} onDone={endGuide} />}
       <main><OfficeView state={state} api={api} zoom={zoom} setZoom={setZoom} speed={speed} selectedRoom={selectedRoom} setSelectedRoom={setSelectedRoom} open={setOpenWindow} /></main>
       <BuildMenu api={api} state={state} selectedRoom={selectedRoom} open={setOpenWindow} tab={tab} setTab={setTab} />
       <ChatBar api={api} state={state} open={setOpenWindow} />
@@ -56,7 +61,6 @@ export function App({ api }: { api: OfficeApi }) {
 
 function titleOf(w: WindowSpec | null, s: OfficeState): { title: string } | null | undefined {
   if (!w) return null;
-  if (w.kind === 'guide') return { title: '가이드' };
   const fixed: Partial<Record<WindowSpec['kind'], string>> = { inbox: '결재함', log: '기록', removeEmployees: '직원 제거', addRuntime: '다른 AI 추가', customTool: '목록에 없는 도구' };
   if (fixed[w.kind]) return { title: fixed[w.kind]! };
   if (w.kind === 'install') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} 설치` };

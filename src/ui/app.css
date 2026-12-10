@@ -60,3 +60,10 @@ main { position: relative; overflow: hidden; }
 .card { display: block; width: 100%; margin: 4px 0; text-align: left; color: #f2f2f2; background: #3c4152; }
 .card .detail { display: block; font-size: 11px; color: #d0d3de; }
 .card .badge { color: #222222; background: #ffd34d; border-radius: 8px; padding: 0 6px; }
+
+.guide-menu { position: fixed; top: 40px; right: 90px; z-index: 70; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: #2a2d38; color: #f2f2f2; border-radius: 6px; box-shadow: 0 6px 24px #0008; }
+.guide-menu button { text-align: left; }
+.guide-spot { position: fixed; z-index: 80; border: 2px solid #ffd34d; border-radius: 6px; box-shadow: 0 0 0 9999px #000a; pointer-events: none; }
+.guide-box { position: fixed; z-index: 90; left: 50%; bottom: 80px; transform: translateX(-50%); width: min(420px, 90vw); padding: 12px 14px; background: #2a2d38; color: #f2f2f2; border-radius: 8px; box-shadow: 0 6px 24px #000c; }
+.guide-box b { color: #ffd34d; }
+.guide-btns { display: flex; justify-content: flex-end; gap: 6px; }

@@ -9,5 +9,5 @@ export const PAIRS: [string, string][] = [
   [T.overlayText, T.overlayBg], [T.overlayText, T.btnBg], [T.ink, T.accent], [T.badgeText, T.badgeBg],
   [T.overlayText, T.meterBg], [T.warn, T.meterBg], [T.bad, T.meterBg],
   [T.stageText, T.btnBg], [T.nowText, T.nowBg], [T.ink, T.paper], [T.ink, T.field],
-  [T.overlayText, T.pageBg], [T.overlayText, T.mainBg], [T.overlayText, T.roomBg], [T.overlayText, T.furnBg], [T.furnOffText, T.furnOffBg],
+  [T.accent, T.overlayBg], [T.overlayText, T.pageBg], [T.overlayText, T.mainBg], [T.overlayText, T.roomBg], [T.overlayText, T.furnBg], [T.furnOffText, T.furnOffBg],
 ];
