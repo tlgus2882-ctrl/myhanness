@@ -130,7 +130,7 @@
   <div class="stages" id="stages"></div>
   <span class="spacer"></span>
   <button class="btn" id="guideBtn">❔ 가이드</button>
-  <span id="zoomBox"><button class="btn" id="zOut" title="스페이스바: 가운데 100%">−</button> <span id="zLbl">100%</span> <button class="btn" id="zIn">＋</button></span>
+  <span id="zoomBox"><button class="btn" id="zOut" title="스페이스바: 가운데 50%">−</button> <span id="zLbl">100%</span> <button class="btn" id="zIn">＋</button></span>
 </div>
 <div id="view"><div id="world"></div></div>
 <div id="build">
@@ -439,7 +439,7 @@ function win(title, x, y) {
 }
 function closeWins() { document.querySelectorAll('.win').forEach(w => w.remove()); openEmpId = null; }
 addEventListener('keydown', ev => { if (ev.key === 'Escape') closeWins(); });
-function centerView() { const v = $('#view').getBoundingClientRect(), w = $('#world'); zoom = 1; pan.x = (v.width - w.offsetWidth) / 2; pan.y = (v.height - w.offsetHeight) / 2; applyZoom(); }
+function centerView() { const v = $('#view').getBoundingClientRect(), w = $('#world'); zoom = .5; pan.x = (v.width - w.offsetWidth * zoom) / 2; pan.y = (v.height - w.offsetHeight * zoom) / 2; applyZoom(); }
 addEventListener('keydown', ev => { if (ev.code !== 'Space' || ev.target.closest?.('input, textarea, select')) return; ev.preventDefault(); centerView(); });
 function openEmp(e) {
   const b = e.el.getBoundingClientRect(), w = win(`${e.name} · ${ROLE_KO[e.role]}`, b.right + 10, b.top - 60); openEmpId = e.id;
@@ -686,7 +686,7 @@ const GUIDE = [
   ['#res', '재화', '⚡5시간·🗓주간 사용 한도와 🧠컨텍스트가 얼마나 남았는지예요. 70%를 넘게 쓰면 노랑, 80%면 빨강이 돼요.'],
   ['#stages', '진행 단계', '지금 어느 단계인지와 그 단계가 몇 % 끝났는지예요.'],
   ['#chat', '코디네이터와 대화', '하고 싶은 걸 적으면 코디네이터가 받아서 일을 나눠요. 명령을 직접 실행하지는 않아요. 오른쪽 "기록 크게 보기"로 지난 일을 모두 볼 수 있어요.'],
-  ['#zoomBox', '확대·축소', '＋/− 버튼이나 휠로 확대하고, 빈 바닥을 끌어서 화면을 옮겨요. 스페이스바를 누르면 100% 크기로 가운데에 맞춰요. 방을 누르면 크기를 바꿀 수 있어요.'],
+  ['#zoomBox', '확대·축소', '＋/− 버튼이나 휠로 확대하고, 빈 바닥을 끌어서 화면을 옮겨요. 스페이스바를 누르면 50% 크기로 사무실 전체를 가운데에 맞춰요. 방을 누르면 크기를 바꿀 수 있어요.'],
 ];
 let gi = -1;
 function guide(i) {
