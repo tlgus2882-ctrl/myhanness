@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>하네스 오피스 — 시험판 2</title>
+<meta name="claude:search" content="AI 에이전트 팀을 도트 그림 사무실의 직원으로 보여 주는 경영 시뮬레이션풍 화면 시험판입니다. 결재함 우체통에서 카드를 골라 시작 설정을 하고, 직원을 눌러 모델과 도구를 바꾸고, 아래 건설 메뉴에서 도구 가구를 방에 끌어 놓습니다. 모든 데이터는 가짜이고 아무것도 실행하지 않습니다.">
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
@@ -69,6 +70,8 @@
   .chip { display: inline-flex; align-items: center; gap: 4px; margin: 0 4px 4px 0; background: #3c4152; color: #eee; border: 2px solid #555b70; border-radius: 6px; padding: 2px 8px; cursor: grab; }
   .chip.un { border-style: dashed; color: #bbc; background: #31343f; }
   .chip.sel { border-color: #ffd34d; }
+  .chip.add { border-style: dashed; border-color: #4a8af4; color: #9cc0ff; background: transparent; cursor: pointer; }
+  .chip .dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
   #chat { display: flex; gap: 8px; align-items: center; background: #23252e; border-top: 2px solid #3c4152; padding: 6px 10px; }
   #chat .face { width: 34px; height: 34px; border-radius: 6px; background: #7a5c3e; display: grid; place-items: center; font-size: 20px; }
   #chat input { flex: 1; background: #1b1d24; color: #eee; border: 2px solid #3c4152; border-radius: 6px; padding: 6px 8px; }
@@ -175,6 +178,11 @@ const LOOK = {
   coordinator: { shirt: '#c0392b', hair: '#3b2a1a', acc: 'tie' }, advisor: { shirt: '#6c3fa0', hair: '#ddd', acc: 'hat' },
   operator: { shirt: '#2a7ab0', hair: '#1a1a1a', acc: 'headset' }, worker: { shirt: '#3a9a5a', hair: '#6b4a2a', acc: null },
   reviewer: { shirt: '#555', hair: '#2b2b2b', acc: 'glass' },
+};
+// AI 프로그램(실행 환경). 모델 목록과 진행 신호는 프로그램마다 다르다.
+const RUNTIMES = {
+  'Claude Code': { models: ['Sonnet', 'Opus', 'Haiku'], signal: 'json', limit: true, note: '훅으로 실시간 진행이 보여요' },
+  'Codex': { models: ['프로그램 기본값'], signal: 'json', limit: false, note: 'codex exec --json으로 실시간 진행이 보여요' },
 };
 const ROLE_KO = { coordinator: '코디네이터', advisor: '어드바이저', operator: '오퍼레이터', worker: '워커', reviewer: '리뷰어' };
 let emps = [];
@@ -336,7 +344,7 @@ function render() {
     f.onclick = ev => { ev.stopPropagation(); openFurn(p); }; world.append(f);
   }
   emps.forEach(e => world.append(e.el));
-  renderTop(); applyZoom();
+  renderTop(); applyZoom(); if (tab === 'agents') renderBuild();
 }
 function renderTop() {
   const m = (icon, label, used, tip) => { const left = Math.max(0, Math.round(100 - used)), d = el('span', 'meter' + (used >= 80 ? ' bad' : used >= 70 ? ' warn' : '')); d.title = tip;
@@ -402,20 +410,26 @@ addEventListener('keydown', ev => { if (ev.key === 'Escape') closeWins(); });
 function openEmp(e) {
   const b = e.el.getBoundingClientRect(), w = win(`${e.name} · ${ROLE_KO[e.role]}`, b.right + 10, b.top - 60); openEmpId = e.id;
   w.append(el('div', null, `지금: ${e.status}`));
-  const sel = (label, key, opts) => { const l = el('label', 'row'); l.append(el('span', null, label)); const s = el('select'); opts.forEach(o => { const op = el('option', null, o); op.selected = o === e[key]; s.append(op); });
-    s.onchange = () => { e[key] = s.value; say(e, '💡', `${s.value}로 바꿨어요`); conlog(e, `${label} → ${s.value}`); renderTools(); }; l.append(s); return l; };
-  w.append(sel('모델', 'model', ['Sonnet', 'Opus', 'Haiku']), sel('도구', 'tool', ['Claude Code', 'Codex']));
-  w.append(el('div', 'sec', '쓸 수 있는 도구'));
+  w.append(el('div', 'sec', '어떤 AI로 일할까요'));
+  const progSel = el('select'), modelSel = el('select'), info = el('div', 'ro');
+  const fill = () => { progSel.replaceChildren(...Object.keys(RUNTIMES).map(k => { const o = el('option', null, k); o.selected = k === e.tool; return o; }), Object.assign(el('option', null, '＋ 다른 AI 추가…'), { value: '__add' }));
+    const ms = RUNTIMES[e.tool].models; if (!ms.includes(e.model)) e.model = ms[0];
+    modelSel.replaceChildren(...ms.map(m => { const o = el('option', null, m); o.selected = m === e.model; return o; })); info.textContent = RUNTIMES[e.tool].note; };
+  progSel.onchange = () => { if (progSel.value === '__add') return openAddAI(); e.tool = progSel.value; fill(); say(e, '💡', `${e.tool}로 바꿨어요`); conlog(e, `AI 프로그램 → ${e.tool} (${e.model})`); renderTools(); };
+  modelSel.onchange = () => { e.model = modelSel.value; say(e, '💡', `${e.model}로 바꿨어요`); conlog(e, `AI 모델 → ${e.model}`); };
+  const r1 = el('label', 'row'); r1.append(el('span', null, 'AI 프로그램'), progSel); const r2 = el('label', 'row'); r2.append(el('span', null, 'AI 모델'), modelSel);
+  fill(); w.append(r1, r2, info);
+  w.append(el('div', 'sec', '쓸 수 있는 도구 (MCP·CLI)'));
   const box = el('div'); w.append(box);
   function renderTools() {
     box.replaceChildren(el('div', 'ro', '설치됨'));
     for (const t of [...installed]) {
       const r = el('label', 'row'); r.append(el('span', null, `${TOOLS[t].icon} ${t} (${TOOLS[t].type})`));
       if (TOOLS[t].type === 'CLI') r.append(el('span', 'ro', 'Bash로 사용'));
-      else { const c = el('input'); c.type = 'checkbox'; c.checked = e.tools.has(t); c.disabled = e.tool === 'Codex'; c.onchange = () => { c.checked ? e.tools.add(t) : e.tools.delete(t); conlog(e, `${t} ${c.checked ? '허용' : '막음'}`); }; r.append(c); }
+      else { const c = el('input'); c.type = 'checkbox'; c.checked = e.tools.has(t); c.disabled = !RUNTIMES[e.tool].limit; c.onchange = () => { c.checked ? e.tools.add(t) : e.tools.delete(t); conlog(e, `${t} ${c.checked ? '허용' : '막음'}`); }; r.append(c); }
       box.append(r);
     }
-    if (e.tool === 'Codex') box.append(el('div', 'ro', 'Codex는 도구 제한을 지원하지 않아요'));
+    if (!RUNTIMES[e.tool].limit) box.append(el('div', 'ro', `${e.tool}는 직원별 도구 제한을 지원하지 않아요`));
     box.append(el('div', 'ro', '미설치'));
     for (const t of Object.keys(TOOLS).filter(t => !installed.has(t))) { const r = el('div', 'row'); r.append(el('span', null, `${TOOLS[t].icon} ${t}`)); const b = el('button', 'wbtn', '설치하기'); b.onclick = () => confirmInstall(t, TOOLS[t].home); r.append(b); box.append(r); }
   }
@@ -505,39 +519,85 @@ function customConfirm(name, type, argv) {
 // ── 건설 메뉴 ──
 let tab = 'tools';
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b)); renderBuild(); });
+// 공통: 모든 "＋ 추가"는 같은 모양의 창(입력칸 → 바뀔 것 미리보기 → 확인/취소)
+function formWin(title, fields, preview, okLabel, onOk, warn) {
+  const w = win(title, innerWidth / 2 - 165, 70), v = {};
+  if (warn) w.append(el('div', 'warn-box', warn));
+  const pre = el('pre', 'cmd'), msg = el('div', 'msg');
+  const upd = () => { fields.forEach(f => v[f.k] = f.inp.value.trim()); pre.textContent = preview(v); };
+  for (const f of fields) {
+    let inp; if (f.opts) { inp = el('select'); const opts = typeof f.opts === 'function' ? f.opts(v) : f.opts; opts.forEach(([val, t]) => { const o = el('option', null, t); o.value = val; inp.append(o); }); }
+    else { inp = el('input'); inp.type = 'text'; inp.placeholder = f.ph || ''; inp.maxLength = f.max || 40; if (f.value) inp.value = f.value; }
+    f.inp = inp; inp.oninput = inp.onchange = () => { upd(); fields.forEach(g => { if (g.dep === f.k) { const cur = g.inp.value; g.inp.replaceChildren(...g.opts(v).map(([val, t]) => { const o = el('option', null, t); o.value = val; o.selected = val === cur; return o; })); } }); upd(); };
+    w.append(el('div', 'sec', f.label), inp); if (f.hint) w.append(el('div', 'ro', f.hint));
+  }
+  upd();
+  const ok = el('button', 'wbtn pri', okLabel); ok.onclick = () => { upd(); const err = onOk(v); if (err) msg.textContent = err; else closeWins(); };
+  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins;
+  w.append(el('div', 'sec', '바뀔 것'), pre, msg, ok, no); fields[0]?.inp.focus(); return w;
+}
+const addChip = (label, fn) => { const c = el('button', 'chip add', '＋ ' + label); c.onclick = fn; return c; };
 function renderBuild() {
   const body = $('#buildBody'); body.replaceChildren();
+  const grp = (title, items) => { const g = el('div', 'grp'); g.append(el('h5', null, title), ...items); return g; };
   if (tab === 'tools') {
     const chip = (t, un) => { const c = el('button', 'chip' + (un ? ' un' : '') + (pendingTool === t ? ' sel' : '')); c.draggable = true; c.append(el('span', null, TOOLS[t].icon), el('span', null, t), el('small', 'ro', TOOLS[t].type));
       c.title = un ? '방으로 끌어 놓으면 설치 확인 창이 떠요' : '방으로 끌어 놓으면 그 방에도 놓여요(복사)';
       c.ondragstart = ev => ev.dataTransfer.setData('text/plain', t); c.onclick = () => { pendingTool = pendingTool === t ? null : t; renderBuild(); if (pendingTool) log(`${t}: 놓을 방을 눌러 주세요`); }; return c; };
-    const a = el('div', 'grp'); a.append(el('h5', null, `설치됨 · 끌어서 다른 방에 복사`)); [...installed].forEach(t => a.append(chip(t)));
-    const b = el('div', 'grp'); b.append(el('h5', null, '미설치 · 끌어 놓으면 설치 확인')); Object.keys(TOOLS).filter(t => !installed.has(t)).forEach(t => b.append(chip(t, true)));
-    const c = el('div', 'grp'); c.append(el('h5', null, '목록에 없는 도구')); const cb = el('button', 'btn', '＋ 직접 추가'); cb.onclick = () => openCustom(''); c.append(cb);
-    body.append(a, b, c);
+    body.append(grp('설치됨 · 끌어서 다른 방에 복사', [...installed].map(t => chip(t))),
+      grp('미설치 · 끌어 놓으면 설치 확인', [...Object.keys(TOOLS).filter(t => !installed.has(t)).map(t => chip(t, true)), addChip('목록에 없는 도구', () => openCustom(''))]));
   } else if (tab === 'rooms') {
-    const g = el('div', 'grp'); g.append(el('h5', null, '방 추가 (위·아래 줄 끝에 자동으로 붙어요)'));
-    const name = el('input'); name.placeholder = '방 이름 (예: C팀)'; name.maxLength = 12;
-    const kind = el('select'); [['team', '팀 방'], ['review', '리뷰 방'], ['general', '일반']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; kind.append(o); });
-    const row = el('select'); [['1', '아래 줄'], ['0', '위 줄']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; row.append(o); });
-    const add = el('button', 'btn', '＋ 방 만들기'); add.onclick = () => { const n = name.value.trim(); if (!n) return log('방 이름을 적어 주세요'); rooms.push({ id: 'r' + Date.now(), name: n, kind: kind.value, w: 8, row: +row.value }); log(`🚪 ${n} 방을 만들었어요`); render(); name.value = ''; };
-    g.append(name, ' ', kind, ' ', row, ' ', add, el('div', 'ro', '방 지우기: 방 이름 옆 ✕ · 대표실·결재함은 못 지우고, 직원이나 가구가 있으면 비운 뒤 지워요')); body.append(g);
+    const chip = r => { const c = el('button', 'chip'); const d = el('span', 'dot'); d.style.background = KIND[r.kind].floor; c.append(d, el('span', null, r.name)); c.onclick = () => openRoom(r); return c; };
+    body.append(grp('위 줄', rooms.filter(r => r.row === 0).map(chip)), grp('아래 줄', rooms.filter(r => r.row === 1).map(chip)), grp('새 방은 고른 줄 끝에 붙어요', [addChip('방 추가', openAddRoom)]));
   } else {
-    const g = el('div', 'grp'); g.append(el('h5', null, '에이전트 추가 (워커는 일이 생기면 저절로 들어와요)'));
-    const role = el('select'); [['reviewer', '리뷰어'], ['operator', '오퍼레이터'], ['advisor', '어드바이저']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; role.append(o); });
-    const name = el('input'); name.placeholder = '이름 (예: 성능 리뷰어)'; name.maxLength = 16;
-    const model = el('select'); ['Sonnet', 'Opus', 'Haiku'].forEach(m => model.append(el('option', null, m)));
-    const add = el('button', 'btn', '＋ 추가하기'); add.onclick = () => addAgent(role.value, name.value.trim(), model.value);
-    g.append(role, ' ', name, ' ', model, ' ', add); body.append(g);
+    const chip = e => { const c = el('button', 'chip'); const d = el('span', 'dot'); d.style.background = LOOK[e.role].shirt; c.append(d, el('span', null, e.name), el('small', 'ro', `${e.tool} · ${e.model}`)); c.onclick = () => openEmp(e); return c; };
+    body.append(grp('직원', emps.filter(e => e.role !== 'worker').map(chip)), grp('워커 · 일이 생기면 저절로 들어와요', emps.filter(e => e.role === 'worker').map(chip).concat(emps.some(e => e.role === 'worker') ? [] : [el('span', 'ro', '지금은 없어요')])),
+      grp('추가', [addChip('에이전트 추가', openAddAgent), addChip('다른 AI 추가', openAddAI)]));
   }
 }
-function addAgent(role, name, model) {
-  if (!name) return log('이름을 적어 주세요');
-  const home = { reviewer: 'review', operator: R('teamB') ? 'teamB' : 'teamA', advisor: 'advice' }[role];
-  const id = 'a' + Date.now(), w = win('에이전트 추가 확인', innerWidth / 2 - 165, 90);
-  w.append(el('div', 'ro', '바뀔 파일'), el('pre', 'cmd', `.claude/agents/${id}.md\n---\nname: ${name}\nmodel: ${model.toLowerCase()}\n---\n${ROLE_KO[role]} 역할`));
-  const ok = el('button', 'wbtn pri', '추가'); ok.onclick = () => { closeWins(); if (!R(home)) return log('들어갈 방이 없어요'); addEmp({ id, name, role, model, home, enter: true }); log(`🆕 ${name}을(를) 추가했어요`); };
-  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w.append(ok, no);
+function openRoom(r) {
+  const w = win(`🚪 ${r.name}`, innerWidth / 2 - 165, 90), ne = emps.filter(e => e.home === r.id).length, nf = placed.filter(p => p.room === r.id).length;
+  w.append(el('div', null, `직원 ${ne}명 · 가구 ${nf}개`));
+  const go = el('button', 'wbtn pri', '이 방 보기'); go.onclick = () => { const v = $('#view').getBoundingClientRect(); pan.x = v.width / 2 - (r.x + r.w / 2) * T * zoom; pan.y = v.height / 2 - (r.y + r.h / 2) * T * zoom; applyZoom(); closeWins(); };
+  const del = el('button', 'wbtn', '방 지우기'); del.disabled = !!r.fixed; del.onclick = () => { closeWins(); delRoom(r); renderBuild(); };
+  w.append(go, del); if (r.fixed) w.append(el('div', 'ro', '대표실·결재함은 지울 수 없어요'));
+}
+function openAddRoom() {
+  formWin('방 추가', [
+    { k: 'name', label: '방 이름', ph: '예: C팀', max: 12 },
+    { k: 'kind', label: '종류', opts: [['team', '팀 방'], ['review', '리뷰 방'], ['general', '일반']] },
+    { k: 'row', label: '어느 줄에', opts: [['1', '아래 줄'], ['0', '위 줄']] },
+  ], v => `.claude/harness-team.json\nrooms += { "name": "${v.name || '…'}", "kind": "${v.kind}", "row": ${v.row} }`, '방 만들기', v => {
+    if (!v.name) return '방 이름을 적어 주세요'; if (rooms.some(r => r.name === v.name)) return '같은 이름의 방이 있어요';
+    rooms.push({ id: 'r' + Date.now(), name: v.name, kind: v.kind, w: 8, row: +v.row }); log(`🚪 ${v.name} 방을 만들었어요`); render(); renderBuild();
+  });
+}
+function openAddAgent() {
+  const roleOpts = [['reviewer', '리뷰어'], ['operator', '오퍼레이터'], ['advisor', '어드바이저']];
+  formWin('에이전트 추가', [
+    { k: 'role', label: '역할', opts: roleOpts },
+    { k: 'name', label: '이름', ph: '예: 성능 리뷰어', max: 16 },
+    { k: 'prog', label: 'AI 프로그램', opts: Object.keys(RUNTIMES).map(k => [k, k]) },
+    { k: 'model', label: 'AI 모델', dep: 'prog', opts: v => (RUNTIMES[v.prog || 'Claude Code'] || RUNTIMES['Claude Code']).models.map(m => [m, m]) },
+  ], v => `.claude/agents/${(v.name || '…').replace(/\s+/g, '-')}.md\n---\nname: ${v.name || '…'}\nmodel: ${(v.model || '').toLowerCase()}\n---\n${ROLE_KO[v.role]} 역할 · ${v.prog}`, '추가', v => {
+    if (!v.name) return '이름을 적어 주세요';
+    const home = { reviewer: 'review', operator: R('teamB') ? 'teamB' : 'teamA', advisor: 'advice' }[v.role]; if (!R(home)) return '들어갈 방이 없어요';
+    addEmp({ id: 'a' + Date.now(), name: v.name, role: v.role, model: v.model, tool: v.prog, home, enter: true }); log(`🆕 ${v.name}을(를) 추가했어요 (${v.prog} · ${v.model})`); renderBuild();
+  });
+}
+function openAddAI() {
+  formWin('다른 AI 추가', [
+    { k: 'name', label: '이름', ph: '예: Gemini CLI', max: 20 },
+    { k: 'cmd', label: '일을 맡기는 명령', ph: '예: gemini -p', max: 80, hint: '프롬프트를 받아 한 번 실행하고 끝나는(비대화형) 명령이어야 해요' },
+    { k: 'signal', label: '진행 신호', opts: [['json', 'JSON 줄로 행동을 내보냄 (실시간 표시)'], ['text', '글자 출력만 (시작·끝만 표시)']] },
+    { k: 'models', label: 'AI 모델 (쉼표로)', ph: '비우면 "프로그램 기본값"', max: 80 },
+  ], v => `.claude/harness-team.json\nruntimes += {\n  "name": "${v.name || '…'}",\n  "argv": ${JSON.stringify((v.cmd || '').split(/\s+/).filter(Boolean))},\n  "signal": "${v.signal}"\n}`, '추가', v => {
+    if (!v.name) return '이름을 적어 주세요'; if (RUNTIMES[v.name]) return '이미 있는 이름이에요';
+    if (!v.cmd) return '명령을 적어 주세요'; if (/[;&|`$<>\\]/.test(v.cmd)) return '셸 기호(; & | ` $ < > \\)는 쓸 수 없어요';
+    RUNTIMES[v.name] = { models: v.models ? v.models.split(',').map(x => x.trim()).filter(Boolean) : ['프로그램 기본값'], signal: v.signal, limit: false,
+      note: v.signal === 'json' ? 'JSON 출력으로 실시간 진행이 보여요' : '글자 출력만 있어서 시작·끝만 보여요' };
+    log(`🤖 AI 프로그램 "${v.name}"을 추가했어요 (시험판: 실제 실행 안 함)`); renderBuild();
+  }, '⚠️ 이 명령은 직원에게 일을 맡길 때 실행돼요. 하네스가 검사하지 않은 프로그램이에요. 로그인과 API 키는 그 프로그램 자체에서 하고, 앱에는 넣지 않아요.');
 }
 function delRoom(r) {
   if (emps.some(e => e.home === r.id)) return log(`${r.name}에 직원이 있어서 못 지워요`);
