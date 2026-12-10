@@ -5,6 +5,9 @@ import { Window } from './Window';
 import { useOffice } from './useOffice';
 import { OfficeView } from './OfficeView';
 import type { WindowSpec } from './windows';
+import { BuildMenu, type Tab } from './BuildMenu';
+import { AddRoom, RemoveRooms, RoomWindow } from './RoomWindows';
+import { AddEmployee } from './StaffWindows';
 import './app.css';
 
 export function App({ api }: { api: OfficeApi }) {
@@ -13,6 +16,7 @@ export function App({ api }: { api: OfficeApi }) {
   const [speed, setSpeed] = useState(1);
   const [openWindow, setOpenWindow] = useState<WindowSpec | null>(null); // 한 번에 창 하나
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('도구');
   useEffect(() => { // Esc: 열린 창이 없을 때만 방 선택 해제 (창은 Window가 닫는다)
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !openWindow) setSelectedRoom(null); };
     window.addEventListener('keydown', h);
@@ -21,11 +25,17 @@ export function App({ api }: { api: OfficeApi }) {
   if (!state) return null;
   const close = () => setOpenWindow(null);
   const win = titleOf(openWindow, state);
+  const ctx = { api, state, onClose: close };
   return (
     <>
       <TopBar api={api} state={state} zoom={zoom} setZoom={setZoom} speed={speed} setSpeed={setSpeed} onGuide={() => setOpenWindow({ kind: 'guide' })} />
       <main><OfficeView state={state} api={api} zoom={zoom} setZoom={setZoom} speed={speed} selectedRoom={selectedRoom} setSelectedRoom={setSelectedRoom} open={setOpenWindow} /></main>
-      {win && <Window title={win.title} onClose={close}><p>준비 중</p></Window>}
+      <BuildMenu api={api} state={state} selectedRoom={selectedRoom} open={setOpenWindow} tab={tab} setTab={setTab} />
+      {openWindow?.kind === 'room' && win ? <RoomWindow {...ctx} roomId={openWindow.roomId} setSelected={setSelectedRoom} openTools={() => setTab('도구')} />
+        : openWindow?.kind === 'addRoom' ? <AddRoom {...ctx} />
+        : openWindow?.kind === 'removeRooms' ? <RemoveRooms {...ctx} />
+        : openWindow?.kind === 'addEmployee' ? <AddEmployee {...ctx} />
+        : win && <Window title={win.title} onClose={close}><p>준비 중</p></Window>}
     </>
   );
 }
@@ -33,8 +43,13 @@ export function App({ api }: { api: OfficeApi }) {
 function titleOf(w: WindowSpec | null, s: OfficeState): { title: string } | null | undefined {
   if (!w) return null;
   if (w.kind === 'guide') return { title: '가이드' };
+  const fixed: Partial<Record<WindowSpec['kind'], string>> = { removeEmployees: '직원 제거', addRuntime: '다른 AI 추가', customTool: '목록에 없는 도구' };
+  if (fixed[w.kind]) return { title: fixed[w.kind]! };
+  if (w.kind === 'install') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} 설치` };
+  if (w.kind === 'toolState') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} ${{ disconnect: '연결 끊기', reconnect: '다시 연결', delete: '지우기' }[w.action]}` };
   if (w.kind === 'room') { const r = s.rooms.find(x => x.id === w.roomId); return r && { title: `🚪 ${r.name}` }; }
   if (w.kind === 'employee') { const e = s.staff.find(x => x.id === w.employeeId); return e && { title: e.name }; }
+  if (w.kind !== 'furniture') return null;
   const p = s.placements.find(x => x.id === w.placementId);
   return p && { title: s.tools.find(t => t.id === p.toolId)?.name ?? p.toolId };
 }

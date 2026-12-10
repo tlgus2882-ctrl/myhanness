@@ -38,3 +38,16 @@ main { position: relative; overflow: hidden; }
 .sprite .icon { position: absolute; left: 50%; top: -4px; transform: translateX(-50%); font-size: 16px; }
 .sprite .bubble { display: none; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); padding: 1px 6px; color: #222222; background: #fdf6e3; border-radius: 6px; white-space: nowrap; font-size: 11px; }
 .sprite:hover .bubble, .sprite:focus-visible .bubble { display: block; }
+
+.build { background: #2a2d38; color: #f2f2f2; border-top: 2px solid #3c4152; padding: 6px 10px; max-height: 38vh; overflow: auto; }
+.tabs, .chips, .cols { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.tabs { margin-bottom: 4px; }
+.col { display: flex; flex-direction: column; gap: 2px; margin-right: 12px; }
+.chip { border: 2px solid #1b1d24; }
+.chip.add { border: 2px dashed #d0d3de; }
+.chip.rm { color: #ff9b9b; background: #1f2129; border: 2px dashed #ff9b9b; }
+.chip.off { color: #c9c9c9; background: #3f3a36; border-style: dashed; }
+.chip.static { color: #d0d3de; background: #3c4152; padding: 3px 8px; border-radius: 4px; }
+.field { display: flex; align-items: center; gap: 6px; margin: 4px 10px; }
+.note { font-weight: 700; }
+.actions { display: flex; gap: 6px; }
