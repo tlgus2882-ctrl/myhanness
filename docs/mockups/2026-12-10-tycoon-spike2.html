@@ -260,6 +260,28 @@ function moveEmp(e, roomId) {
   if (atHome) route(e, roomId, seat(e)); // 다른 방에 일하러 가 있으면 일을 마치고 새 방으로 돌아온다
   say(e, '🚶', `${R(roomId).name}로 옮겨요`); conlog(e, `일하는 방 ${from} → ${R(roomId).name}`); log(`🚶 ${e.name}: ${from} → ${R(roomId).name}`);
 }
+const removable = () => emps.filter(e => e.role !== 'coordinator' && e.role !== 'worker' && !e.leaving);
+function confirmRemoveEmps(list) {
+  const w = win('정말 내보낼까요?', innerWidth / 2 - 165, 100), busy = list.filter(e => e.status !== '대기 중');
+  w.append(el('div', null, `직원 ${list.length}명을 내보낼까요?`), el('pre', 'cmd', list.map(e => `· ${e.name} (${ROLE_KO[e.role]} · ${R(e.home)?.name || '-'})`).join('\n')),
+    el('div', 'ro', '바뀔 것'), el('pre', 'cmd', list.map(e => `.claude/agents/${e.name.replace(/\s+/g, '-')}.md 삭제`).concat(['.claude/harness-team.json 에서 빼기']).join('\n')));
+  if (busy.length) w.append(el('div', 'msg', `${busy.map(e => `${e.name}(${e.status})`).join(', ')}: 하던 일은 멈추고 콘솔 기록만 남아요.`));
+  const left = role => emps.filter(e => e.role === role && !list.includes(e) && !e.leaving).length;
+  for (const role of ['reviewer', 'advisor']) if (list.some(e => e.role === role) && !left(role)) w.append(el('div', 'ro', `남는 ${ROLE_KO[role]}가 없어요. ${role === 'reviewer' ? '리뷰 요청' : '상담'}은 코디네이터가 받아요.`));
+  const ok = el('button', 'wbtn pri', '내보내기'); ok.onclick = () => { list.forEach(leaveEmp); log(`👋 직원 ${list.length}명을 내보냈어요: ${list.map(e => e.name).join(', ')} (시험판: 파일은 안 지움)`); closeWins(); render(); renderBuild(); };
+  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w.append(ok, no);
+}
+function leaveEmp(e) { const old = e.home; e.home = null; e.leaving = true; e.status = '퇴근 중'; e.onArrive = null; say(e, '👋', '그동안 고마웠어요'); route(e, e.room, [T, corrMid]);
+  emps.filter(m => m.home === old && m !== e && !m.path.length).forEach(m => route(m, old, seat(m))); } // 빈 자리 당겨 앉기
+function openRemoveEmps() {
+  const w = win('직원 제거', innerWidth / 2 - 165, 70), picks = new Set(), list = removable();
+  w.append(el('div', 'ro', '내보낼 직원을 모두 고르세요. 코디네이터는 내보낼 수 없고, 워커는 일이 끝나면 스스로 나가요.'));
+  if (!list.length) w.append(el('div', 'ro', '내보낼 수 있는 직원이 없어요.'));
+  for (const e of list) { const lab = el('label', 'row'), c = el('input'); c.type = 'checkbox'; c.onchange = () => c.checked ? picks.add(e) : picks.delete(e);
+    lab.append(el('span', null, `${e.name} (${ROLE_KO[e.role]} · ${R(e.home)?.name || '-'})`), c); w.append(lab); }
+  const msg = el('div', 'msg'), go = el('button', 'wbtn pri', '선택한 직원 제거'); go.onclick = () => picks.size ? confirmRemoveEmps([...picks]) : msg.textContent = '내보낼 직원을 골라 주세요';
+  const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w.append(msg, go, no);
+}
 function addEmp(o) {
   const e = { tool: 'Claude Code', status: '대기 중', icon: '', bubble: '', path: [], busy: 0, console: [], tools: new Set([...installed].filter(t => TOOLS[t].type === 'MCP')), ...o };
   e.home = o.home || o.room; e.room = o.enter ? null : e.home;
@@ -307,15 +329,15 @@ function tickAI() {
     setTimeout(() => setActivity(w, 'read'), 2500);
     return;
   }
-  const idle = emps.filter(e => !e.path.length && e.busy < minutes && e.role !== 'coordinator');
+  const idle = emps.filter(e => !e.path.length && e.busy < minutes && e.role !== 'coordinator' && !e.leaving);
   if (!idle.length) return;
   const e = idle[Math.random() * idle.length | 0];
   e.busy = minutes + 40 + Math.random() * 60;
   if (e.role === 'worker') {
     const roll = Math.random();
     if (roll < .45) { setActivity(e, ['code', 'read', 'test', 'think'][Math.random() * 4 | 0]); useTool(e, 'GitHub', 'gh pr view 12 --json state'); }
-    else if (roll < .65) { setActivity(e, 'ask'); goTo(e, whereIs('advisor') || e.home, () => { say(e, '💡', '답을 얻었어요'); log(`${e.name}이 어드바이저에게 물었어요`); goHome(e); }); }
-    else if (roll < .85) { say(e, '🔍', 'PR 리뷰 부탁해요', 99999); e.status = '리뷰 요청'; goTo(e, whereIs('reviewer') || e.home, () => { log(`${e.name}이 리뷰를 맡겼어요`); const rv = emps.find(x => x.role === 'reviewer'); if (rv) setActivity(rv, 'review'); goHome(e); }); }
+    else if (roll < .65) { setActivity(e, 'ask'); goTo(e, whereIs('advisor') || 'ceo', () => { say(e, '💡', '답을 얻었어요'); log(`${e.name}이 어드바이저에게 물었어요`); goHome(e); }); }
+    else if (roll < .85) { say(e, '🔍', 'PR 리뷰 부탁해요', 99999); e.status = '리뷰 요청'; goTo(e, whereIs('reviewer') || 'ceo', () => { log(`${e.name}이 리뷰를 맡겼어요`); const rv = emps.find(x => x.role === 'reviewer'); if (rv) setActivity(rv, 'review'); goHome(e); }); }
     else { // 일 끝 → 퇴근
       setActivity(e, 'done'); progress = Math.min(100, progress + 10); log(`✅ ${e.name}이 이슈를 끝냈어요 (진행 ${progress}%)`); usage.h5 += 3; usage.week += 1; usage.ctx += 4;
       setTimeout(() => { const old = e.home; e.home = null; route(e, e.room, [T, corrMid]); e.leaving = true;
@@ -507,6 +529,7 @@ function openEmp(e) {
   renderTools();
   w.append(el('div', 'sec', '콘솔'), el('div', 'ro', '보기 전용 · 이 직원이 하는 일'));
   const con = el('div', 'console'); con.id = 'con'; w.append(con); renderConsole(e);
+  if (removable().includes(e)) { const out = el('button', 'wbtn', '이 직원 내보내기…'); out.onclick = () => confirmRemoveEmps([e]); w.append(out); }
 }
 function renderConsole(e) { const c = $('#con'); if (!c) return; c.textContent = e.console.join('\n'); c.scrollTop = c.scrollHeight; }
 function openInbox() {
@@ -664,7 +687,7 @@ function renderBuild() {
   } else {
     const chip = e => { const c = el('button', 'chip'); const d = el('span', 'dot'); d.style.background = LOOK[e.role].shirt; c.append(d, el('span', null, e.name), el('small', 'ro', `${e.tool} · ${e.model}`)); c.onclick = () => openEmp(e); return c; };
     body.append(grp('직원', emps.filter(e => e.role !== 'worker').map(chip)), grp('워커 · 일이 생기면 저절로 들어와요', emps.filter(e => e.role === 'worker').map(chip).concat(emps.some(e => e.role === 'worker') ? [] : [el('span', 'ro', '지금은 없어요')])),
-      grp('추가', [addChip('직원 추가', openAddAgent), addChip('다른 AI 추가', openAddAI)]));
+      grp('추가·제거', [addChip('직원 추가', openAddAgent), Object.assign(el('button', 'chip rm', '－ 직원 제거'), { onclick: openRemoveEmps }), addChip('다른 AI 추가', openAddAI)]));
   }
 }
 function showRoom(r) { const v = $('#view').getBoundingClientRect(); pan.x = v.width / 2 - (r.x + r.w / 2) * T * zoom; pan.y = v.height / 2 - (r.y + r.h / 2) * T * zoom; applyZoom(); }
