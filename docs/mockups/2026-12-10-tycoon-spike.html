@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>하네스 오피스 — 시험판</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #1b1d24; color: #eee; font: 14px/1.4 -apple-system, "Apple SD Gothic Neo", sans-serif; }
+  #wrap { position: relative; max-width: 1184px; width: calc(100% - 16px); margin: 12px auto; }
+  #hud { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; background: #2a2d38; border: 2px solid #3c4152; border-radius: 8px 8px 0 0; padding: 8px 12px; }
+  #hud .clock { font-weight: 700; font-variant-numeric: tabular-nums; }
+  #hud button { background: #3c4152; color: #eee; border: 0; border-radius: 4px; padding: 4px 9px; cursor: pointer; }
+  #hud button.on { background: #e0a030; color: #222; }
+  .stages { display: flex; gap: 4px; margin-left: auto; }
+  .stages span { padding: 2px 8px; border-radius: 10px; background: #3c4152; color: #aab; font-size: 12px; }
+  .stages span.now { background: #4a8af4; color: #fff; }
+  canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; cursor: pointer; border-left: 2px solid #3c4152; border-right: 2px solid #3c4152; }
+  #log { height: 92px; overflow: hidden; background: #2a2d38; border: 2px solid #3c4152; border-radius: 0 0 8px 8px; padding: 6px 12px; font-size: 13px; color: #bcc; }
+  #log div:first-child { color: #fff; }
+  .panel { position: absolute; background: #fdf6e3; color: #222; border: 3px solid #5a4a2a; border-radius: 6px; box-shadow: 0 6px 0 #00000055; padding: 12px 14px; }
+  .panel h3 { margin: 0 0 6px; font-size: 15px; }
+  .panel .x { position: absolute; top: 4px; right: 8px; cursor: pointer; border: 0; background: none; font-size: 16px; }
+  .panel select { margin: 2px 0 8px; }
+  .card { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 8px 10px; border: 2px solid #5a4a2a; border-radius: 6px; background: #fff; cursor: pointer; }
+  .card:hover { background: #fff2c8; }
+  .card b { display: block; }
+  .badge { float: right; background: #2e9b5a; color: #fff; border-radius: 8px; padding: 0 6px; font-size: 11px; }
+  .hidden { display: none; }
+  .note { text-align: center; color: #889; font-size: 12px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <span class="clock" id="clock">1일차 09:00</span>
+    <button data-speed="0">⏸</button><button data-speed="1" class="on">▶</button><button data-speed="3">▶▶</button>
+    <span>myhanness · 큰 구성</span>
+    <div class="stages" id="stages"></div>
+  </div>
+  <canvas id="c" width="1184" height="576"></canvas>
+  <div id="log"></div>
+  <div class="panel hidden" id="emp" style="width:240px"></div>
+  <div class="panel hidden" id="inbox" style="width:340px; left:50%; transform:translateX(-50%); top:80px"></div>
+  <div class="note">시험판(버림용) · 직원·결재함·가구를 눌러 보세요</div>
+</div>
+<script>
+const T = 32, cv = document.getElementById('c'), g = cv.getContext('2d');
+g.imageSmoothingEnabled = false;
+
+// ── 방 (타일 좌표) ──
+const ROOMS = {
+  ceo:    { name: '대표실',  x: 1,  y: 1, w: 8,  h: 6, floor: '#7a5c3e', door: 5 },
+  advice: { name: '상담실',  x: 10, y: 1, w: 7,  h: 6, floor: '#5e6b8a', door: 13 },
+  review: { name: '검수실',  x: 18, y: 1, w: 9,  h: 6, floor: '#6a7f6a', door: 22 },
+  inbox:  { name: '결재함',  x: 28, y: 1, w: 8,  h: 6, floor: '#9a8550', door: 32 },
+  teamA:  { name: 'A팀',     x: 1,  y: 10, w: 12, h: 7, floor: '#8a7560', door: 7 },
+  teamB:  { name: 'B팀',     x: 14, y: 10, w: 10, h: 7, floor: '#8a7560', door: 19 },
+  server: { name: '서버실',  x: 25, y: 10, w: 5,  h: 7, floor: '#4a5058', door: 27 },
+  data:   { name: '데이터실', x: 31, y: 10, w: 5, h: 3, floor: '#4a5868', door: 33 },
+  store:  { name: '창고',    x: 31, y: 14, w: 5,  h: 3, floor: '#6b5f50', door: 33 },
+};
+const CORR_Y = 8.5; // 복도 중앙 (타일)
+
+// ── 직원 ──
+const ROLE_LOOK = {
+  coordinator: { shirt: '#c0392b', hair: '#3b2a1a', acc: 'tie' },
+  advisor:     { shirt: '#6c3fa0', hair: '#ddd',    acc: 'hat' },
+  operator:    { shirt: '#2a7ab0', hair: '#1a1a1a', acc: 'headset' },
+  worker:      { shirt: '#3a9a5a', hair: '#6b4a2a', acc: null },
+  reviewer:    { shirt: '#555',    hair: '#2b2b2b', acc: 'glass' },
+};
+const emps = [
+  { id: 'coordinator', name: '코디네이터', role: 'coordinator', model: 'Sonnet', room: 'ceo',    desk: [4, 3] },
+  { id: 'advisor',     name: '어드바이저', role: 'advisor',     model: 'Opus',   room: 'advice', desk: [13, 3] },
+  { id: 'rs',          name: '보안 리뷰어', role: 'reviewer',   model: 'Sonnet', room: 'review', desk: [20, 3] },
+  { id: 'rd',          name: '디자이너 리뷰어', role: 'reviewer', model: 'Sonnet', room: 'review', desk: [24, 3] },
+  { id: 'opA',         name: '오퍼레이터 A', role: 'operator',  model: 'Sonnet', room: 'teamA',  desk: [3, 12] },
+  { id: 'w1',          name: '워커 1',      role: 'worker',     model: 'Sonnet', room: 'teamA',  desk: [7, 12] },
+  { id: 'w2',          name: '워커 2',      role: 'worker',     model: 'Sonnet', room: 'teamA',  desk: [10, 12] },
+  { id: 'opB',         name: '오퍼레이터 B', role: 'operator',  model: 'Sonnet', room: 'teamB',  desk: [16, 12] },
+  { id: 'w3',          name: '워커 3',      role: 'worker',     model: 'Sonnet', room: 'teamB',  desk: [20, 12] },
+].map(e => ({ ...e, tool: 'Claude Code', x: (e.desk[0] + .5) * T, y: (e.desk[1] + 1.4) * T, path: [], status: '대기 중', bubble: '', bubbleT: 0, busyUntil: 0, dir: 1, step: 0 }));
+
+// ── 가구 ──
+let furniture = [
+  { tool: 'GitHub', kind: 'board',  room: 'teamA',  x: 5, y: 10.2 },
+  { tool: 'Notion', kind: 'cabinet', room: 'ceo',   x: 7, y: 1.3 },
+  { tool: 'Vercel', kind: 'rack',   room: 'server', x: 26, y: 11 },
+];
+let store = ['Supabase', 'Slack', 'Context7', 'Serena'];
+
+// ── 시간 ──
+let speed = 1, minutes = 9 * 60, day = 1, last = performance.now(), tick = 0;
+const STAGES = ['ADR', '플랜', '프로토타입', 'MVP', '페르소나', '개선 루프'];
+let stage = 2;
+let decisions = [];
+
+function log(msg) {
+  const el = document.getElementById('log'), d = document.createElement('div');
+  const hh = String(Math.floor(minutes / 60)).padStart(2, '0'), mm = String(Math.floor(minutes % 60)).padStart(2, '0');
+  d.textContent = `${hh}:${mm}  ${msg}`; el.prepend(d);
+  while (el.children.length > 5) el.lastChild.remove();
+}
+
+// ── 이동 ──
+function doorPt(roomId) { const r = ROOMS[roomId]; const top = r.y < 8; return [(r.door + .5) * T, (top ? r.y + r.h + .4 : r.y - .4) * T]; }
+function routeTo(e, roomId, tx, ty) {
+  const from = doorPt(e.room), to = doorPt(roomId);
+  e.path = e.room === roomId ? [[tx, ty]] : [from, [from[0], CORR_Y * T], [to[0], CORR_Y * T], to, [tx, ty]];
+  e.room = roomId;
+}
+const ACTIVITIES = [
+  { who: ['w1', 'w2', 'w3'], go: 'desk', status: '코드 작성 중', bubble: '이슈 #12 작업', log: n => `${n}이 이슈 작업을 시작했어요` },
+  { who: ['w1', 'w2', 'w3', 'opA', 'opB'], go: 'advice', status: '질문 중', bubble: '어드바이저에게 질문', log: n => `${n}이 어드바이저에게 물으러 가요` },
+  { who: ['w1', 'w2', 'w3'], go: 'review', status: '리뷰 요청', bubble: 'PR 리뷰 부탁해요', log: n => `${n}이 검수실에 리뷰를 맡겨요` },
+  { who: ['opA', 'opB'], go: 'ceo', status: '보고 중', bubble: '진행 보고', log: n => `${n}이 대표실에 보고하러 가요` },
+  { who: ['rs', 'rd'], go: 'desk', status: '리뷰 중', bubble: '변경 점검 중', log: n => `${n}가 리뷰를 시작했어요` },
+  { who: ['coordinator'], go: 'inbox', status: '결재 올림', bubble: '결재 올려 둘게요', log: n => `${n}가 결재함에 결재를 올렸어요`, after: newDecision },
+];
+function startActivity() {
+  const a = ACTIVITIES[Math.floor(Math.random() * ACTIVITIES.length)];
+  const free = emps.filter(e => a.who.includes(e.id) && e.path.length === 0 && e.busyUntil < minutes);
+  if (!free.length) return;
+  const e = free[Math.floor(Math.random() * free.length)];
+  const home = e.id in HOME ? HOME[e.id] : e.room;
+  if (a.go === 'desk') { routeTo(e, home, (e.desk[0] + .5) * T, (e.desk[1] + 1.4) * T); }
+  else { const r = ROOMS[a.go]; routeTo(e, a.go, (r.x + 1 + Math.random() * (r.w - 2)) * T, (r.y + 2 + Math.random() * (r.h - 3)) * T); }
+  e.status = a.status; say(e, a.bubble); e.busyUntil = minutes + 60 + Math.random() * 90;
+  e.onArrive = () => { log(a.log(e.name)); if (a.after) a.after(); };
+  e.returnHome = a.go !== 'desk';
+}
+const HOME = Object.fromEntries(emps.map(e => [e.id, e.room]));
+function say(e, text) { e.bubble = text; e.bubbleT = 140; }
+
+function newDecision() {
+  const pool = [
+    { q: '다음에 어떤 이슈부터 할까요?', cards: [{ t: '#14 로그인 오류 (P0)', d: '핵심 흐름이 막혀요', rec: true }, { t: '#9 버튼 문구 (P2)', d: '외형 개선' }] },
+    { q: '워커 3에게 Opus를 쓸까요?', cards: [{ t: 'Sonnet 유지', d: '비용 절약', rec: true }, { t: 'Opus로 올리기', d: '어려운 리팩터링' }] },
+    { q: 'Supabase를 들일까요?', cards: [{ t: '들이기', d: 'brew install supabase/tap/supabase' }, { t: '나중에', d: '지금은 필요 없음', rec: true }] },
+  ];
+  decisions.push(pool[Math.floor(Math.random() * pool.length)]);
+}
+
+function update(dtMin, dtMs) {
+  for (const e of emps) {
+    if (e.path.length) {
+      const [tx, ty] = e.path[0], dx = tx - e.x, dy = ty - e.y, dist = Math.hypot(dx, dy), v = 0.09 * dtMs * Math.max(speed, 1);
+      if (dist <= v) { e.x = tx; e.y = ty; e.path.shift(); if (!e.path.length && e.onArrive) { e.onArrive(); e.onArrive = null; } }
+      else { e.x += dx / dist * v; e.y += dy / dist * v; e.dir = dx < 0 ? -1 : 1; e.step += dtMs; }
+    } else if (e.returnHome && e.busyUntil < minutes) {
+      e.returnHome = false; e.status = '대기 중';
+      routeTo(e, HOME[e.id], (e.desk[0] + .5) * T, (e.desk[1] + 1.4) * T);
+    } else if (!e.returnHome && e.busyUntil < minutes && e.status !== '대기 중') { e.status = '대기 중'; }
+    if (e.bubbleT > 0) e.bubbleT -= dtMs / 16;
+  }
+  tick += dtMin;
+  if (tick > 25) { tick = 0; startActivity(); }
+}
+
+// ── 그리기 ──
+function rect(x, y, w, h, c) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); }
+function drawRoom(id, r) {
+  const X = r.x * T, Y = r.y * T, W = r.w * T, H = r.h * T;
+  rect(X, Y, W, H, r.floor);
+  g.globalAlpha = .08; for (let i = 0; i < r.w; i++) for (let j = 0; j < r.h; j++) if ((i + j) % 2) rect(X + i * T, Y + j * T, T, T, '#000'); g.globalAlpha = 1;
+  rect(X - 4, Y - 4, W + 8, 8, '#d8d0c0'); rect(X - 4, Y + H - 4, W + 8, 8, '#d8d0c0');
+  rect(X - 4, Y - 4, 8, H + 8, '#d8d0c0'); rect(X + W - 4, Y - 4, 8, H + 8, '#d8d0c0');
+  const top = r.y < 8, dx = r.door * T; rect(dx, top ? Y + H - 4 : Y - 4, T, 8, r.floor);
+  g.fillStyle = '#ffffffcc'; g.font = 'bold 13px sans-serif'; g.fillText(r.name, X + 8, Y + 18);
+}
+function drawDesk(dx, dy, working) {
+  const X = dx * T, Y = dy * T;
+  rect(X - 6, Y + 6, T + 12, 18, '#5a3d24'); rect(X - 6, Y + 6, T + 12, 4, '#7a5536');
+  rect(X + 6, Y - 6, 20, 14, '#222'); rect(X + 8, Y - 4, 16, 10, working ? '#6cf' : '#345');
+  rect(X + 14, Y + 8, 4, 2, '#222');
+}
+function drawFurniture(f) {
+  const X = f.x * T, Y = f.y * T;
+  if (f.kind === 'board') { rect(X, Y, 64, 30, '#3a2a1a'); rect(X + 3, Y + 3, 58, 24, '#2f5d3a'); g.fillStyle = '#fff'; g.font = '10px monospace'; g.fillText('GitHub', X + 12, Y + 18); }
+  if (f.kind === 'cabinet') { rect(X, Y, 28, 40, '#8892a0'); for (let i = 0; i < 3; i++) { rect(X + 3, Y + 3 + i * 12, 22, 10, '#a8b2c0'); rect(X + 11, Y + 7 + i * 12, 6, 2, '#555'); } }
+  if (f.kind === 'rack') { rect(X, Y, 30, 60, '#15181c'); for (let i = 0; i < 6; i++) { rect(X + 3, Y + 4 + i * 9, 24, 6, '#2a2f36'); rect(X + 22, Y + 6 + i * 9, 3, 2, (Math.floor(performance.now() / 300) + i) % 3 ? '#3f6' : '#173'); } }
+  if (f.kind === 'safe') { rect(X, Y, 34, 34, '#5a6470'); rect(X + 4, Y + 4, 26, 26, '#6c7884'); g.beginPath(); g.arc(X + 17, Y + 17, 6, 0, 7); g.fillStyle = '#333'; g.fill(); }
+  if (f.kind === 'phone') { rect(X, Y + 10, 24, 14, '#c33'); rect(X + 2, Y + 4, 20, 6, '#a22'); }
+  if (f.kind === 'box') { rect(X, Y, 26, 22, '#b08850'); rect(X, Y + 8, 26, 3, '#8a6a3a'); }
+  g.fillStyle = '#fffd'; g.font = '10px sans-serif'; g.fillText(f.tool, X, Y - 3);
+}
+function drawStore() {
+  const r = ROOMS.store; store.forEach((t, i) => {
+    const X = (r.x + .4 + (i % 4) * 1.2) * T, Y = (r.y + 1.1) * T;
+    rect(X, Y, 30, 24, '#b08850'); rect(X, Y + 9, 30, 3, '#8a6a3a');
+    g.fillStyle = '#fff'; g.font = '9px sans-serif'; g.fillText(t.slice(0, 6), X, Y + 36);
+  });
+}
+function drawMailbox() {
+  const r = ROOMS.inbox, X = (r.x + 3) * T, Y = (r.y + 2) * T;
+  rect(X, Y, 56, 44, '#c44'); rect(X + 4, Y + 4, 48, 14, '#311'); rect(X + 24, Y + 44, 8, 30, '#555');
+  if (decisions.length) {
+    const b = Math.sin(performance.now() / 200) * 3;
+    g.beginPath(); g.arc(X + 50, Y - 4 + b, 13, 0, 7); g.fillStyle = '#ffcf33'; g.fill();
+    g.fillStyle = '#222'; g.font = 'bold 15px sans-serif'; g.fillText(String(decisions.length), X + 45, Y + 1 + b);
+  }
+  g.fillStyle = '#fff'; g.font = '11px sans-serif'; g.fillText(decisions.length ? '결재 대기!' : '비었어요', X + 2, Y + 90);
+}
+function drawEmp(e) {
+  const L = ROLE_LOOK[e.role], s = 3, walking = e.path.length > 0, leg = walking ? Math.floor(e.step / 120) % 2 : 0;
+  const X = Math.round(e.x - 4 * s), Y = Math.round(e.y - 14 * s);
+  g.globalAlpha = .25; g.beginPath(); g.ellipse(e.x, e.y, 12, 4, 0, 0, 7); g.fillStyle = '#000'; g.fill(); g.globalAlpha = 1;
+  const px = (x, y, w, h, c) => rect(X + x * s, Y + y * s, w * s, h * s, c);
+  px(1, 11, 2, 3 - leg, '#2a2a3a'); px(5, 11, 2, 2 + leg, '#2a2a3a');            // 다리
+  px(0, 6, 8, 5, L.shirt);                                                       // 몸
+  px(1, 1, 6, 5, '#f1c9a0');                                                     // 얼굴
+  px(1, 0, 6, 2, L.hair);                                                        // 머리
+  px(e.dir > 0 ? 5 : 2, 3, 1, 1, '#222');                                        // 눈
+  if (L.acc === 'tie') px(3.5, 6, 1, 4, '#f5d142');
+  if (L.acc === 'hat') { px(0, -1, 8, 2, '#4a2a7a'); px(2, -4, 4, 3, '#4a2a7a'); px(3, -6, 2, 2, '#4a2a7a'); }
+  if (L.acc === 'headset') { px(0, 1, 1, 4, '#222'); px(-1, 3, 2, 2, '#444'); }
+  if (L.acc === 'glass') { px(1, 3, 3, 1, '#9cf'); px(4, 3, 3, 1, '#9cf'); }
+  g.fillStyle = '#fff'; g.font = '11px sans-serif'; const w = g.measureText(e.name).width;
+  rect(e.x - w / 2 - 3, e.y + 4, w + 6, 15, '#0008'); g.fillStyle = '#fff'; g.fillText(e.name, e.x - w / 2, e.y + 15);
+  if (e.bubbleT > 0 || e.status !== '대기 중') {
+    const text = e.bubbleT > 0 ? e.bubble : e.status; g.font = '11px sans-serif';
+    const bw = g.measureText(text).width + 12, bx = e.x - bw / 2, by = Y - 28;
+    rect(bx, by, bw, 20, '#fff'); rect(e.x - 3, by + 20, 6, 5, '#fff');
+    g.fillStyle = '#222'; g.fillText(text, bx + 6, by + 14);
+  }
+}
+function draw() {
+  rect(0, 0, cv.width, cv.height, '#3a3d48');
+  rect(0, (CORR_Y - 1) * T, cv.width, 2 * T, '#b9b2a2');
+  g.globalAlpha = .15; for (let i = 0; i < 37; i++) rect(i * T, (CORR_Y - 1) * T, 1, 2 * T, '#000'); g.globalAlpha = 1;
+  for (const [id, r] of Object.entries(ROOMS)) drawRoom(id, r);
+  for (const e of emps) drawDesk(e.desk[0], e.desk[1], e.status === '코드 작성 중' || e.status === '리뷰 중');
+  furniture.forEach(drawFurniture); drawStore(); drawMailbox();
+  // 화분
+  [[9.2, 7.6], [17.3, 7.6], [27.3, 7.6], [13.2, 9.3]].forEach(([x, y]) => { rect(x * T, y * T + 10, 14, 12, '#8a5a3a'); g.beginPath(); g.arc(x * T + 7, y * T + 6, 10, 0, 7); g.fillStyle = '#3a8a4a'; g.fill(); });
+  [...emps].sort((a, b) => a.y - b.y).forEach(drawEmp);
+}
+
+function loop(now) {
+  const dtMs = Math.min(now - last, 50); last = now;
+  const dtMin = dtMs / 1000 * 4 * speed; // 실제 1초 = 게임 4분 (×속도)
+  if (speed) { minutes += dtMin; if (minutes >= 18 * 60) { minutes = 9 * 60; day++; } update(dtMin, dtMs); }
+  document.getElementById('clock').textContent = `${day}일차 ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(Math.floor(minutes % 60)).padStart(2, '0')}`;
+  draw(); requestAnimationFrame(loop);
+}
+
+// ── 입력 ──
+document.querySelectorAll('#hud button').forEach(b => b.onclick = () => {
+  speed = +b.dataset.speed; document.querySelectorAll('#hud button').forEach(x => x.classList.toggle('on', x === b));
+});
+document.getElementById('stages').innerHTML = STAGES.map((s, i) => `<span class="${i === stage ? 'now' : ''}">${s}</span>`).join('');
+
+const empPanel = document.getElementById('emp'), inboxPanel = document.getElementById('inbox');
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function openEmp(e) {
+  { const k = cv.getBoundingClientRect().width / cv.width; empPanel.style.left = Math.min(e.x * k + 20, cv.getBoundingClientRect().width - 250) + 'px'; empPanel.style.top = Math.max(e.y * k - 20, 50) + 'px'; }
+  empPanel.innerHTML = `<button class="x">✕</button><h3>${esc(e.name)}</h3>
+    <div>지금: <b>${esc(e.status)}</b></div>
+    <label>모델<br><select data-k="model">${['Sonnet', 'Opus', 'Haiku'].map(m => `<option ${m === e.model ? 'selected' : ''}>${m}</option>`).join('')}</select></label><br>
+    <label>도구<br><select data-k="tool">${['Claude Code', 'Codex'].map(m => `<option ${m === e.tool ? 'selected' : ''}>${m}</option>`).join('')}</select></label>`;
+  empPanel.querySelectorAll('select').forEach(s => s.onchange = () => { e[s.dataset.k] = s.value; say(e, `${s.value}로 바꿨어요`); log(`${e.name}의 ${s.dataset.k === 'model' ? '모델' : '도구'}을 ${s.value}로 바꿨어요`); });
+  empPanel.querySelector('.x').onclick = () => empPanel.classList.add('hidden');
+  empPanel.classList.remove('hidden');
+}
+function openInbox() {
+  if (!decisions.length) { inboxPanel.innerHTML = `<button class="x">✕</button><h3>결재함</h3><p>결재할 일이 없어요.</p>`; }
+  else {
+    const d = decisions[0];
+    inboxPanel.innerHTML = `<button class="x">✕</button><h3>📨 ${esc(d.q)}</h3>` + d.cards.map((c, i) =>
+      `<button class="card" data-i="${i}">${c.rec ? '<span class="badge">추천</span>' : ''}<b>${esc(c.t)}</b><small>${esc(c.d)}</small></button>`).join('');
+    inboxPanel.querySelectorAll('.card').forEach(b => b.onclick = () => {
+      const c = d.cards[+b.dataset.i]; decisions.shift(); log(`결재: "${d.q}" → ${c.t}`);
+      const co = emps.find(e => e.id === 'coordinator'); say(co, '결재 확인했어요!');
+      openInbox();
+    });
+  }
+  inboxPanel.querySelector('.x').onclick = () => inboxPanel.classList.add('hidden');
+  inboxPanel.classList.remove('hidden');
+}
+cv.onclick = ev => {
+  const b = cv.getBoundingClientRect(), k = cv.width / b.width, mx = (ev.clientX - b.left) * k, my = (ev.clientY - b.top) * k;
+  const hit = [...emps].sort((a, b) => b.y - a.y).find(e => Math.abs(mx - e.x) < 16 && my > e.y - 46 && my < e.y + 6);
+  if (hit) return openEmp(hit);
+  const r = ROOMS.inbox; if (mx > (r.x + 2.5) * T && mx < (r.x + 5.5) * T && my > (r.y + 1.5) * T && my < (r.y + 5) * T) return openInbox();
+  const s = ROOMS.store;
+  if (mx > s.x * T && mx < (s.x + s.w) * T && my > s.y * T && my < (s.y + s.h) * T && store.length) {
+    const tool = store.shift(), kinds = { Supabase: ['safe', 'data', 32, 10.6], Slack: ['phone', 'ceo', 2, 1.6], Context7: ['box', 'ceo', 2.5, 5.2], Serena: ['box', 'teamB', 22, 15] };
+    const [kind, room, x, y] = kinds[tool];
+    if (confirm(`${tool}을(를) 들일까요?\n(시험판이라 실제로는 아무것도 설치하지 않아요)`)) { furniture.push({ tool, kind, room, x, y }); log(`${tool} 가구를 ${ROOMS[room].name}에 놓았어요`); }
+    else store.unshift(tool);
+  }
+};
+
+newDecision(); log('사무실 문을 열었어요. 결재함에 할 일이 있어요');
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
