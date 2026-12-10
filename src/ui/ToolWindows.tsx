@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { OfficeApi, OfficeState, Pending } from '../app/OfficeApi';
-import { parseInstall } from '../domain/tools';
-import { toolState } from '../domain/tools';
+import { parseInstall, toolState } from '../domain/tools';
 import { Window } from './Window';
 import { THEME } from './theme';
 
@@ -91,7 +90,7 @@ export function CustomToolWindow({ api, request, onClose }: Pick<Ctx, 'api' | 'o
     <Window title={title} onClose={onClose}>
       {step === 0 && <>
         {request && <p>직원이 요청한 도구: {request}</p>}
-        <div className="field"><label htmlFor="custom-cmd">설치 명령</label><input id="custom-cmd" value={cmd} onChange={e => setCmd(e.target.value)} /></div>
+        <div className="field"><label htmlFor="custom-cmd">설치 명령</label><input id="custom-cmd" value={cmd} onChange={e => { setCmd(e.target.value); setChecked(false); }} /></div>
         <section aria-label="명령에서 읽은 것"><b>명령에서 읽은 것 (바꿀 수 없어요)</b>
           {parsed.ok ? <ul><li>이름: {parsed.name}</li><li>종류: {parsed.type}</li><li>패키지: {parsed.pkg}</li></ul> : <p>(아직 읽을 수 없어요)</p>}
         </section>
@@ -102,7 +101,7 @@ export function CustomToolWindow({ api, request, onClose }: Pick<Ctx, 'api' | 'o
         <p className="note">이 명령은 내 컴퓨터에서 그대로 실행돼요. 어떤 프로그램을 설치하는지 직접 확인하세요.</p>
         <pre style={preStyle}>{cmd}</pre>
         <label><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} /> 명령을 직접 확인했어요</label>
-        <div className="actions"><button disabled={!checked} onClick={() => setStep(2)}>다음</button><button onClick={() => setStep(0)}>이전</button><button onClick={onClose}>취소</button></div>
+        <div className="actions"><button disabled={!checked} onClick={() => setStep(2)}>다음</button><button onClick={() => { setChecked(false); setStep(0); }}>이전</button><button onClick={onClose}>취소</button></div>
       </>}
       {step === 2 && <>
         <p>다음 명령을 실행해 설치해요.</p>
