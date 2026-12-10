@@ -49,6 +49,7 @@ export function Office({ api }: { api: OfficeApi }) {
   return (
     <main className="office">
       <header className="topbar">
+        <div className="title">myhanness · {s.team ? (s.team.size === 'large' ? '큰 구성' : '작은 구성') : '구성 미정'} · 단계: {s.stage}</div>
         <ol className="stages" aria-label="진행 단계">
           {s.stages.map(st => (
             <li key={st} className={st === s.stage ? 'current' : ''} aria-current={st === s.stage ? 'step' : undefined}>{st}</li>

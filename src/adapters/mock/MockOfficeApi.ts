@@ -10,7 +10,7 @@ const STAGES = ['ADR', '플랜', '프로토타입', 'MVP', '페르소나', '개�
 export class MockOfficeApi implements OfficeApi {
   private state: OfficeState;
   private listeners = new Set<(s: OfficeState) => void>();
-  private approvals = new Map<string, { toolId: string; connect: boolean }>();
+  private approvals = new Map<string, { toolId: string; connect: boolean; argv: string[] }>();
   private seq = 0;
   /** 승인된 명령 기록(프로토타입은 실행하지 않는다) */
   readonly log: string[][] = [];
@@ -70,9 +70,9 @@ export class MockOfficeApi implements OfficeApi {
     const tool = ALLOWLIST.find(t => t.id === toolId);
     if (!tool) return Promise.reject(new Error(`허용 목록에 없는 도구: ${toolId}`));
     const approvalId = `approval-${++this.seq}`;
-    this.approvals.set(approvalId, { toolId, connect });
     const argv = connect ? tool.install.argv
       : tool.install.via === 'mcp' ? ['claude', 'mcp', 'remove', '--scope', 'local', tool.id] : ['brew', 'uninstall', tool.id];
+    this.approvals.set(approvalId, { toolId, connect, argv });
     return Promise.resolve({ approvalId, argv });
   }
   requestInstall(toolId: string) { return this.request(toolId, true); }
@@ -82,7 +82,7 @@ export class MockOfficeApi implements OfficeApi {
     if (!a) throw new Error(`모르는 승인: ${approvalId}`);
     this.approvals.delete(approvalId);
     const tool = ALLOWLIST.find(t => t.id === a.toolId)!;
-    this.log.push(tool.install.argv); // 기록만 한다
+    this.log.push(a.argv); // 기록만 한다
     this.set({ furniture: this.state.furniture.map(f => (f.toolId === a.toolId ? furnitureFor(tool, a.connect) : f)) });
   }
   async setDisplayLevel(level: 1 | 2 | 3) {
