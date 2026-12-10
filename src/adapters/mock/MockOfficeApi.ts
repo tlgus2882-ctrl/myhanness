@@ -112,7 +112,7 @@ export class MockOfficeApi implements OfficeApi {
   tick(minutes: number) {
     if (this.state.setupStep !== null || this.state.teamSize === null) return;
     const rng = this.opts.rng ?? Math.random;
-    const r = step(this.state, { rng, minutes, ...this.sim, mcp: this.connectedMcp() });
+    const r = step(this.state, { rng, minutes, ...this.sim, mcp: this.connectedMcp(), limitTools: !!this.state.runtimes.find(r => r.name === 'Claude Code')?.limitTools });
     this.sim = { nextWorker: r.nextWorker, nextRequest: r.nextRequest };
     this.set(r.patch);
     for (const [key, line] of r.lines) this.append(key, line);

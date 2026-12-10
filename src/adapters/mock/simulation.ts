@@ -12,7 +12,7 @@ import { ACTIVITY_ICON, type Activity, type Employee } from '../../domain/team';
  *  4. 도구 기록: r < 0.3 이면 연결된 도구 하나(다음 r로 고름)에 기록
  *  5. 도구 요청: r > 0.9 이고 열린 도구 요청이 없고 일하는 워커가 있으면 결재를 올림
  */
-export interface Ctx { rng: () => number; minutes: number; nextWorker: number; nextRequest: number; mcp: string[] }
+export interface Ctx { rng: () => number; minutes: number; nextWorker: number; nextRequest: number; mcp: string[]; limitTools: boolean }
 export interface Step { patch: Partial<OfficeState>; lines: [key: string, line: string][]; nextWorker: number; nextRequest: number }
 
 const WORK: Activity[] = ['think', 'read', 'code', 'test'];
@@ -24,6 +24,9 @@ export function step(s: OfficeState, c: Ctx): Step {
   let staff = s.staff.filter(e => !e.leaving), progress = s.progress, decisions = s.decisions;
   let { nextWorker, nextRequest } = c;
   const rooms = workRooms(s.rooms);
+  // 방문 중인 방이 지워졌으면 집으로(집도 없으면 첫 일하는 방)
+  const has = (id: RoomId | null) => !!id && s.rooms.some(x => x.id === id);
+  staff = staff.map(e => (e.at && !has(e.at) ? { ...e, at: has(e.home) ? e.home : rooms[0]?.id ?? null } : e));
   const put = (e: Employee, text: string) => lines.push([`c:${e.id}`, text]);
   const edit = (id: string, f: Partial<Employee>) => { staff = staff.map(e => (e.id === id ? { ...e, ...f } : e)); };
   const roomOf = (role: Employee['role']): RoomId => staff.find(e => e.role === role && e.at && rooms.some(x => x.id === e.at))?.at ?? 'ceo';
@@ -33,7 +36,7 @@ export function step(s: OfficeState, c: Ctx): Step {
   const homes = rooms.filter(x => x.kind === 'team'), homeIds = (homes.length ? homes : rooms.filter(x => x.id !== 'ceo' && x.id !== 'inbox'));
   if (workers().length < 3 && homeIds.length && (workers().length === 0 || r() < 0.5)) {
     const n = ++nextWorker, home = homeIds[n % homeIds.length].id;
-    staff = [...staff, { id: `worker-${n}`, role: 'worker', name: `워커 ${n}`, tool: 'Claude Code', model: 'Sonnet', status: '대기 중', home, at: home, activity: 'think', tools: c.mcp }];
+    staff = [...staff, { id: `worker-${n}`, role: 'worker', name: `워커 ${n}`, tool: 'Claude Code', model: 'Sonnet', status: '대기 중', home, at: home, activity: 'think', tools: c.limitTools ? c.mcp : [] }];
   }
 
   // 2. 워커 일과
