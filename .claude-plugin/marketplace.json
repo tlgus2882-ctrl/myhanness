@@ -1,0 +1,13 @@
+{
+  "name": "myhanness",
+  "owner": { "name": "tlgus2882-ctrl" },
+  "description": "내 하네스 구조(my-harness) 플러그인",
+  "plugins": [
+    {
+      "name": "my-harness",
+      "source": "./",
+      "description": "내 하네스 구조 v1.3을 새 프로젝트나 기존 프로젝트에 적용하는 플러그인",
+      "version": "1.3.0"
+    }
+  ]
+}
