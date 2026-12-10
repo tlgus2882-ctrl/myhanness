@@ -2,10 +2,8 @@ import type { TeamSize } from './team';
 
 export type RoomId = 'ceo' | 'advice' | 'review' | 'team-a' | 'team-b' | 'inbox' | 'server' | 'data' | 'warehouse';
 export type FurnitureKind = 'cabinet' | 'phone' | 'board' | 'rack' | 'vault' | 'box';
-export interface ToolEntry {
-  id: string; name: string; category: 'docs' | 'chat' | 'code' | 'deploy' | 'db' | 'other';
-  install: { via: 'cli' | 'mcp'; argv: string[] };
-}
+import type { ToolEntry } from './tools';
+export type { ToolEntry } from './tools';
 export interface Furniture { toolId: string; kind: FurnitureKind; room: RoomId; connected: boolean }
 
 const BY_CATEGORY: Record<ToolEntry['category'], [FurnitureKind, RoomId]> = {
