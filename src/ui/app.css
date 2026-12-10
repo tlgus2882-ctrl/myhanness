@@ -20,3 +20,21 @@ input, textarea { font: inherit; color: #222222; background: #ffffff; border: 1p
 .window { position: fixed; right: 12px; width: 340px; background: #fdf6e3; color: #222222; border-radius: 6px; box-shadow: 0 6px 24px #0008; z-index: 50; }
 .window-head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: #2a2d38; color: #f2f2f2; }
 .window > :not(.window-head) { margin: 8px 10px; }
+
+main { position: relative; overflow: hidden; }
+.office { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
+.world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.room { position: absolute; background: #444a5c; color: #f2f2f2; border: 3px solid #1b1d24; border-radius: 4px; }
+.room.sel { border-color: #ffd34d; }
+.room-name { position: absolute; left: 6px; top: 2px; font-weight: 700; pointer-events: none; }
+.door { position: absolute; width: 32px; height: 6px; background: #ffd34d; pointer-events: none; }
+.desk, .furniture, .sprite { position: absolute; padding: 0; border-radius: 3px; touch-action: none; }
+.desk { width: 40px; height: 22px; margin: -2px 0 0 -20px; background: #8a6a45; border: 2px solid #1b1d24; }
+.furniture { transform: translate(-50%, -50%); padding: 2px 6px; color: #f2f2f2; background: #5a4a3a; border: 2px solid #1b1d24; font-size: 11px; white-space: nowrap; }
+.furniture.off { color: #c9c9c9; background: #3f3a36; border-style: dashed; }
+.sprite { width: 24px; height: 36px; margin: -34px 0 0 -12px; background: transparent; z-index: 5; }
+.sprite .body { display: block; width: 16px; height: 22px; margin: 14px auto 0; background: #4f8cff; border: 2px solid #1b1d24; border-radius: 8px 8px 3px 3px; }
+.sprite.advisor .body { background: #b07cff; } .sprite.reviewer .body { background: #4fbf8a; } .sprite.coordinator .body { background: #ff9b4f; }
+.sprite .icon { position: absolute; left: 50%; top: -4px; transform: translateX(-50%); font-size: 16px; }
+.sprite .bubble { display: none; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); padding: 1px 6px; color: #222222; background: #fdf6e3; border-radius: 6px; white-space: nowrap; font-size: 11px; }
+.sprite:hover .bubble, .sprite:focus-visible .bubble { display: block; }
