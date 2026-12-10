@@ -1,5 +1,6 @@
 import type { OfficeApi, OfficeState } from '../../app/OfficeApi';
 import { ALLOWLIST } from '../../domain/allowlist';
+import { checkInstall } from '../../domain/guard';
 import { answerDecision, createDecision, type Decision } from '../../domain/decision';
 import { furnitureFor, roomsFor } from '../../domain/office';
 import { assignRole, createTeam, type TeamSize } from '../../domain/team';
@@ -21,8 +22,8 @@ export class MockOfficeApi implements OfficeApi {
       decisions.push(createDecision({
         id: TEAM_SIZE_ID, question: '팀 규모를 골라 주세요', risky: false, source: 'app',
         cards: [
-          { id: 'small', label: '작은 구성', detail: '직원 6명', recommended: true },
-          { id: 'large', label: '큰 구성', detail: '직원 8명, 오퍼레이터 포함' },
+          { id: 'small', label: '작은 구성', detail: `직원 ${createTeam('small').employees.length}명`, recommended: true },
+          { id: 'large', label: '큰 구성', detail: `직원 ${createTeam('large').employees.length}명, 오퍼레이터 포함` },
         ],
       }));
     }
@@ -69,6 +70,9 @@ export class MockOfficeApi implements OfficeApi {
   private request(toolId: string, connect: boolean) {
     const tool = ALLOWLIST.find(t => t.id === toolId);
     if (!tool) return Promise.reject(new Error(`허용 목록에 없는 도구: ${toolId}`));
+    // 프로토타입에는 버전 입력이 없어 context7은 여기서 거부된다
+    const check = connect ? checkInstall(tool) : { ok: true as const };
+    if (!check.ok) return Promise.reject(new Error(check.reason));
     const approvalId = `approval-${++this.seq}`;
     const argv = connect ? tool.install.argv
       : tool.install.via === 'mcp' ? ['claude', 'mcp', 'remove', '--scope', 'local', tool.id] : ['brew', 'uninstall', tool.id];

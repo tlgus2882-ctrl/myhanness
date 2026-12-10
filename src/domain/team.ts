@@ -23,5 +23,5 @@ export function createTeam(size: TeamSize): Team {
 
 export function assignRole(team: Team, employeeId: string, change: { model?: Model; tool?: Tool }): Team {
   if (!team.employees.some(e => e.id === employeeId)) throw new Error(`없는 직원: ${employeeId}`);
-  return { ...team, employees: team.employees.map(e => (e.id === employeeId ? { ...e, ...change } : e)) };
+  return { ...team, employees: team.employees.map(e => (e.id === employeeId ? { ...e, ...Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)) } : e)) };
 }
