@@ -91,7 +91,7 @@
   .warn-box { background: #fde8e8; border: 2px solid #b03030; color: #6a1a1a; border-radius: 4px; padding: 6px 8px; font-size: 12px; margin: 6px 0; }
   .win input[type=text], .win select { font: inherit; border: 2px solid #5a4a2a; border-radius: 4px; padding: 2px 4px; width: 100%; }
   /* 창 */
-  .win { position: fixed; z-index: 20; background: #fdf6e3; color: #222; border: 3px solid #5a4a2a; border-radius: 6px; box-shadow: 0 6px 0 #0006; padding: 12px 14px; width: 330px; max-height: 80vh; overflow: auto; }
+  .win { position: fixed; z-index: 20; background: #fdf6e3; color: #222; border: 3px solid #5a4a2a; border-radius: 6px; box-shadow: 0 6px 0 #0006; padding: 12px 14px; width: 330px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; box-sizing: border-box; }
   .win h3 { margin: 0 0 6px; font-size: 15px; padding-right: 20px; }
   .win .x { position: absolute; top: 4px; right: 8px; border: 0; background: none; font-size: 16px; }
   .win .sec { margin-top: 8px; font-weight: 700; font-size: 12px; color: #5a4a2a; }
@@ -337,7 +337,7 @@ function render() {
     d.append(el('h4', null, r.name));
     if (selRoom === r.id) d.classList.add('sel');
     const door = el('div', 'door'); Object.assign(door.style, { left: (r.door - r.x) * T - 6 + 'px', [r.row === 0 ? 'bottom' : 'top']: '-6px', background: KIND[r.kind].floor }); d.append(door);
-    d.onclick = () => { if (panMoved) return; selRoom = r.id; render(); renderBuild(); openRoom(r); };
+    d.onclick = ev => { ev.stopPropagation(); if (panMoved) return; if (selRoom === r.id) return unselectRoom(); selRoom = r.id; render(); renderBuild(); openRoom(r); };
     world.append(d);
     const co = emps.find(e => e.role === 'coordinator' && e.home === r.id);
     if (r.kind === 'ceo' && co) { const [cx, cy] = seat(co); const k = el('div', 'desk big on'); Object.assign(k.style, { left: cx - T + 'px', top: cy + 3 + 'px' }); deskDrag(k, co); world.append(k);
@@ -413,7 +413,8 @@ addEventListener('pointermove', ev => {
   if (idrag) { const dx = (ev.clientX - idrag.sx) / zoom, dy = (ev.clientY - idrag.sy) / zoom; if (Math.abs(dx) + Math.abs(dy) > 3) { idrag.moved = true; idrag.node.classList.add('dragging'); }
     idrag.node.style.left = idrag.l + dx + 'px'; idrag.node.style.top = idrag.t + dy + 'px'; idrag.dx = dx; idrag.dy = dy; return; }
   if (!drag) return; pan.x = ev.clientX - drag.x; pan.y = ev.clientY - drag.y; if (Math.abs(ev.clientX - drag.sx) + Math.abs(ev.clientY - drag.sy) > 4) panMoved = true; applyZoom(); });
-addEventListener('pointerup', () => {
+addEventListener('pointerup', ev => {
+  if (drag && !panMoved && selRoom && ev.target.closest?.('#view') && !ev.target.closest('.room, button, .emp, .desk, .furn')) unselectRoom(); // 빈 바닥을 누르면 선택 해제
   drag = null; if (!idrag) return; const d = idrag; idrag = null;
   if (d.moved) d.commit(d.dx / T, d.dy / T); else { renderLater = false; d.click?.(); }
   if (renderLater) { renderLater = false; render(); }
@@ -435,10 +436,14 @@ let openEmpId = null;
 function win(title, x, y) {
   closeWins(); const w = el('div', 'win'); w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', title);
   const c = el('button', 'x', '✕'); c.setAttribute('aria-label', '닫기'); c.onclick = closeWins; w.append(c, el('h3', null, title));
-  Object.assign(w.style, { left: Math.min(Math.max(8, x), innerWidth - 350) + 'px', top: Math.min(Math.max(50, y), innerHeight - 300) + 'px' }); document.body.append(w); return w;
+  const top = Math.max(8, Math.min(Math.max(50, y), innerHeight - 320));
+  Object.assign(w.style, { left: Math.max(8, Math.min(x, innerWidth - 350)) + 'px', top: top + 'px', maxHeight: `calc(100vh - ${top + 8}px)` }); document.body.append(w); // 화면 아래로 안 넘치고 안에서 스크롤
+  new ResizeObserver(() => { const b = w.getBoundingClientRect(); if (w.scrollHeight > w.clientHeight && b.top > 8) { const t = Math.max(8, innerHeight - 8 - w.scrollHeight); w.style.top = t + 'px'; w.style.maxHeight = `calc(100vh - ${t + 8}px)`; } if (b.right > innerWidth - 8) w.style.left = Math.max(8, innerWidth - 8 - b.width) + 'px'; }).observe(w); // 내용이 늘어도 화면 안에
+  return w;
 }
 function closeWins() { document.querySelectorAll('.win').forEach(w => w.remove()); openEmpId = null; }
-addEventListener('keydown', ev => { if (ev.key === 'Escape') closeWins(); });
+addEventListener('keydown', ev => { if (ev.key !== 'Escape') return; if (document.querySelector('.win')) closeWins(); else if (selRoom) unselectRoom(); });
+function unselectRoom() { selRoom = null; closeWins(); render(); renderBuild(); }
 function centerView() { const v = $('#view').getBoundingClientRect(), w = $('#world'); zoom = .5; pan.x = (v.width - w.offsetWidth * zoom) / 2; pan.y = (v.height - w.offsetHeight * zoom) / 2; applyZoom(); }
 addEventListener('keydown', ev => { if (ev.code !== 'Space' || ev.target.closest?.('input, textarea, select')) return; ev.preventDefault(); centerView(); });
 function openEmp(e) {
@@ -603,7 +608,8 @@ function openRoom(r) {
     row.append(el('span', null, label), minus, val, plus, el('span', 'ro', `${min}~${max}`)); return row; };
   w.append(sizer('가로', 'w', 4, 20), sizer('세로', 'h', 4, 10));
   w.append(el('div', 'sec', '도구 놓기'), el('div', 'ro', '아래 건설 메뉴의 도구 탭에서 도구를 누르면 이 방에 놓여요. 가구와 책상은 끌어서 옮길 수 있어요.'));
-  const tools = el('button', 'wbtn pri', '도구 탭 열기'); tools.onclick = () => document.querySelector('[data-tab=tools]').click(); w.append(tools);
+  const un = el('button', 'wbtn', '선택 해제'); un.onclick = unselectRoom; w.append(el('div', 'ro', '같은 방을 다시 누르거나, 빈 바닥을 누르거나, Esc를 눌러도 선택이 풀려요.'));
+  const tools = el('button', 'wbtn pri', '도구 탭 열기'); tools.onclick = () => document.querySelector('[data-tab=tools]').click(); w.append(tools, un);
 }
 function openRemoveRooms() {
   const w = win('방 제거', innerWidth / 2 - 165, 70), picks = new Map();
