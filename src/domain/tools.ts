@@ -38,7 +38,7 @@ type Parsed = { ok: true; argv: string[]; type: 'cli' | 'mcp'; name: string; pkg
 const no = (reason: string): Parsed => ({ ok: false, reason });
 const SUBCOMMANDS: Record<string, string[]> = { brew: ['install'], npm: ['i', 'install'], pnpm: ['add', 'install'], pipx: ['install'] };
 const CLI_FLAGS: Record<string, string[]> = { brew: ['--cask'], npm: ['-g', '--global'], pnpm: ['-g', '--global'], pipx: [] };
-const PKG_RE = /^@?[\w.-]+(\/[\w.-]+)*(@[\w.^~-]+)?$/;
+const PKG_RE = /^@?\w[\w.-]*(\/\w[\w.-]*)*(@[\w.^~-]+)?$/; // segments start with a word char: rejects ./x
 
 // shortcut: whitespace split only (no quoting), upgrade if quoted args are needed
 export function parseInstall(cmd: string): Parsed {
