@@ -552,7 +552,7 @@ function renderBuild() {
   } else {
     const chip = e => { const c = el('button', 'chip'); const d = el('span', 'dot'); d.style.background = LOOK[e.role].shirt; c.append(d, el('span', null, e.name), el('small', 'ro', `${e.tool} · ${e.model}`)); c.onclick = () => openEmp(e); return c; };
     body.append(grp('직원', emps.filter(e => e.role !== 'worker').map(chip)), grp('워커 · 일이 생기면 저절로 들어와요', emps.filter(e => e.role === 'worker').map(chip).concat(emps.some(e => e.role === 'worker') ? [] : [el('span', 'ro', '지금은 없어요')])),
-      grp('추가', [addChip('에이전트 추가', openAddAgent), addChip('다른 AI 추가', openAddAI)]));
+      grp('추가', [addChip('직원 추가', openAddAgent), addChip('다른 AI 추가', openAddAI)]));
   }
 }
 function openRoom(r) {
@@ -574,7 +574,7 @@ function openAddRoom() {
 }
 function openAddAgent() {
   const roleOpts = [['reviewer', '리뷰어'], ['operator', '오퍼레이터'], ['advisor', '어드바이저']];
-  formWin('에이전트 추가', [
+  formWin('직원 추가', [
     { k: 'role', label: '역할', opts: roleOpts },
     { k: 'name', label: '이름', ph: '예: 성능 리뷰어', max: 16 },
     { k: 'prog', label: 'AI 프로그램', opts: Object.keys(RUNTIMES).map(k => [k, k]) },
@@ -626,7 +626,7 @@ const GUIDE = [
   ['#mailbox', '결재함', '할 일이 생기면 여기 노란 숫자가 떠요. 우체통을 눌러 카드를 고르거나 직접 답을 적으면 돼요. 처음엔 시작 설정 질문 6개가 차례로 와요.'],
   ['.emp', '직원', '직원을 누르면 모델·도구를 바꾸고, 쓸 수 있는 도구를 켜고 끄고, 지금 하는 일을 콘솔로 볼 수 있어요. 머리 위 아이콘은 하는 일이에요(💡계획 📖읽기 ⌨️코드 🧪테스트 🔍리뷰).'],
   ['.furn', '가구 = 연결된 도구', '방에 놓인 가구는 연결된 도구예요. 누르면 그 도구로 한 일의 기록을 볼 수 있어요(보기 전용).'],
-  ['#build', '건설 메뉴', '도구를 방으로 끌어 놓으세요. 미설치 도구는 설치 확인 창이 뜨고, 설치된 도구는 다른 방에 복사돼요. 방·직원 탭에서 방과 에이전트를 추가해요. 목록에 없는 도구는 "직접 추가"로 넣어요(경고와 확인 두 번).'],
+  ['#build', '건설 메뉴', '도구를 방으로 끌어 놓으세요. 미설치 도구는 설치 확인 창이 뜨고, 설치된 도구는 다른 방에 복사돼요. 방·직원 탭에서 방과 직원을 추가해요. 목록에 없는 도구는 "직접 추가"로 넣어요(경고와 확인 두 번).'],
   ['#res', '재화', '⚡5시간·🗓주간 사용 한도와 🧠컨텍스트가 얼마나 남았는지예요. 70%를 넘게 쓰면 노랑, 80%면 빨강이 돼요.'],
   ['#stages', '진행 단계', '지금 어느 단계인지와 그 단계가 몇 % 끝났는지예요.'],
   ['#chat', '코디네이터와 대화', '하고 싶은 걸 적으면 코디네이터가 받아서 일을 나눠요. 명령을 직접 실행하지는 않아요. 오른쪽 "기록 크게 보기"로 지난 일을 모두 볼 수 있어요.'],
