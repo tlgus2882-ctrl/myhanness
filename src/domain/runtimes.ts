@@ -1,0 +1,16 @@
+const DEFAULT_MODEL = '프로그램 기본값';
+export interface Runtime { name: string; argv: string[]; models: string[]; signal: 'json' | 'text'; limitTools: boolean }
+
+export const DEFAULT_RUNTIMES: Runtime[] = [
+  { name: 'Claude Code', argv: ['claude', '-p'], models: ['Sonnet', 'Opus', 'Haiku'], signal: 'json', limitTools: true },
+  { name: 'Codex', argv: ['codex', 'exec'], models: [DEFAULT_MODEL], signal: 'json', limitTools: false },
+];
+
+export function validateRuntime(input: { name: string; cmd: string; signal: 'json' | 'text'; models: string }, existing: Runtime[]): Runtime | { error: string } {
+  const name = input.name.trim(), cmd = input.cmd.trim();
+  if (!name || !cmd) return { error: '이름과 명령을 입력해 주세요' };
+  if (existing.some(r => r.name === name)) return { error: '이미 있는 이름이에요' };
+  if (/[;&|`$<>\n\r]/.test(cmd)) return { error: '셸 기호(; & | ` $ < >)와 줄바꿈은 쓸 수 없어요' };
+  const models = input.models.split(',').map(m => m.trim()).filter(Boolean);
+  return { name, argv: cmd.split(/\s+/), models: models.length ? models : [DEFAULT_MODEL], signal: input.signal, limitTools: false };
+}

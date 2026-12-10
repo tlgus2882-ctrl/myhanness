@@ -1,12 +1,19 @@
 export type TeamSize = 'small' | 'large';
 export type Role = 'coordinator' | 'operator' | 'worker' | 'advisor' | 'reviewer';
-export type Model = 'opus' | 'sonnet' | 'haiku';
-export type Tool = 'claude-code' | 'codex';
-export interface Employee { id: string; role: Role; name: string; model: Model; tool: Tool; status: string; issue?: number }
+import { workRooms, type Room, type RoomId } from './rooms';
+
+export type Model = string;
+export type Tool = string;
+export type Activity = 'think' | 'read' | 'code' | 'test' | 'review' | 'ask' | 'done' | 'fail';
+export const ACTIVITY_ICON: Record<Activity, string> = { think: '💡', read: '📖', code: '⌨️', test: '🧪', review: '🔍', ask: '❓', done: '✅', fail: '⚠️' };
+export interface Employee {
+  id: string; role: Role; name: string; model: Model; tool: Tool; status: string; issue?: number;
+  home: RoomId | null; at: RoomId | null; activity: Activity | null; tools: string[]; seat?: [number, number]; leaving?: boolean;
+}
 export interface Team { size: TeamSize; employees: Employee[] }
 
 const emp = (id: string, role: Role, name: string, model: Model = 'sonnet'): Employee =>
-  ({ id, role, name, model, tool: 'claude-code', status: '대기 중' });
+  ({ id, role, name, model, tool: 'claude-code', status: '대기 중', home: null, at: null, activity: null, tools: [] });
 
 export function createTeam(size: TeamSize): Team {
   const large = size === 'large';
@@ -25,3 +32,22 @@ export function assignRole(team: Team, employeeId: string, change: { model?: Mod
   if (!team.employees.some(e => e.id === employeeId)) throw new Error(`없는 직원: ${employeeId}`);
   return { ...team, employees: team.employees.map(e => (e.id === employeeId ? { ...e, ...Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)) } : e)) };
 }
+
+const HOME: Record<string, RoomId> = { coordinator: 'ceo', advisor: 'advice', 'operator-a': 'teamA', 'operator-b': 'teamB' };
+
+export function createStaff(size: TeamSize): Employee[] {
+  return createTeam(size).employees.filter(e => e.role !== 'worker').map(e => {
+    const home = HOME[e.id] ?? (e.role === 'reviewer' ? 'review' : null);
+    return { ...e, tool: 'Claude Code', model: e.model === 'opus' ? 'Opus' : 'Sonnet', home, at: home };
+  });
+}
+
+export function suggestRoom(role: Role, rooms: Room[], except?: Set<RoomId>): RoomId | undefined {
+  const ok = workRooms(rooms, except);
+  const has = (id: RoomId) => ok.some(r => r.id === id);
+  const pref = role === 'reviewer' ? ['review'] : role === 'advisor' ? ['advice'] : role === 'operator' ? ['teamB', 'teamA'] : [];
+  return pref.find(has) ?? ok.find(r => r.kind === 'team')?.id ?? ok[0]?.id;
+}
+
+export const canMove = (e: Employee) => e.role !== 'coordinator' && e.role !== 'worker';
+export const removable = (staff: Employee[]) => staff.filter(e => canMove(e) && !e.leaving);
