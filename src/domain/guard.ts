@@ -23,8 +23,7 @@ function normalize(path: string): string[] {
 export function assertWritable(path: string): void {
   const segs = normalize(path).map(s => s.toLowerCase()); // case-insensitive: macOS/Windows filesystems
   const [a, b] = segs;
-  const last = segs[segs.length - 1] ?? '';
-  const isEnv = last === '.env' || (last.startsWith('.env.') && last !== '.env.example');
+  const isEnv = segs.some(s => s.startsWith('.env') && s !== '.env.example'); // any segment, over-blocks e.g. .environment.ts
   if ((a === '.github' && b === 'workflows') || a === 'secrets' || isEnv) {
     throw new Error(`쓰기 금지 경로입니다: ${path}`);
   }
@@ -33,10 +32,12 @@ export function assertWritable(path: string): void {
 const CONTEXT7_PATCHED_AFTER = [2, 1, 2];
 
 export function checkInstall(tool: ToolEntry, version?: string): { ok: true } | { ok: false; reason: string } {
-  if (tool.id !== 'context7' || !version) return { ok: true };
-  const v = version.split('.').map(Number);
+  if (tool.id !== 'context7') return { ok: true };
+  const m = /^[vV]?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+].*)?$/.exec((version ?? '').trim());
+  if (!m) return { ok: false, reason: `Context7 버전을 확인할 수 없어 설치하지 않습니다 (${version || '없음'})` };
+  const v = [m[1], m[2], m[3]].map(x => Number(x ?? 0));
   for (let i = 0; i < 3; i++) {
-    const d = (v[i] || 0) - CONTEXT7_PATCHED_AFTER[i];
+    const d = v[i] - CONTEXT7_PATCHED_AFTER[i];
     if (d > 0) return { ok: true };
     if (d < 0) break;
   }
