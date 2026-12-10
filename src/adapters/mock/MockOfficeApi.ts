@@ -5,6 +5,7 @@ import { assertWritable, checkInstall } from '../../domain/guard';
 import { appendLog, type LogKind } from '../../domain/meters';
 import { addRoom, DEFAULT_ROOMS, removeRooms, resizeRoom, workRooms, type RoomId } from '../../domain/rooms';
 import { DEFAULT_RUNTIMES, validateRuntime } from '../../domain/runtimes';
+import { step } from './simulation';
 import { SETUP, setupDecision, teamSizeFromText } from '../../domain/setup';
 import {
   assignRole, canMove, createStaff, removable, suggestRoom, type Employee, type TeamSize,
@@ -23,6 +24,7 @@ export class MockOfficeApi implements OfficeApi {
   private bufs = new Map<string, string[]>(); // 'c:<직원>' / 't:<도구>' → 줄
   private watchers = new Map<string, Set<(l: string[]) => void>>();
   private seq = 0;
+  private sim = { nextWorker: 0, nextRequest: 0 };
   /** 승인되어 "실행됐다고 치는" 명령 기록(프로토타입은 실행하지 않는다) */
   readonly ran: string[][] = [];
 
@@ -103,6 +105,21 @@ export class MockOfficeApi implements OfficeApi {
       placements: [...s.placements, { id: `place-${++this.seq}`, toolId: tool.id, room }],
     });
     this.edit(e => ({ ...e, tools: this.limits(e) ? this.connectedMcp() : [] }));
+  }
+
+  // ── 시뮬레이션 ──
+  /** 시작 설정이 끝난 뒤에만 한 걸음 진행한다 */
+  tick(minutes: number) {
+    if (this.state.setupStep !== null || this.state.teamSize === null) return;
+    const rng = this.opts.rng ?? Math.random;
+    const r = step(this.state, { rng, minutes, ...this.sim, mcp: this.connectedMcp() });
+    this.sim = { nextWorker: r.nextWorker, nextRequest: r.nextRequest };
+    this.set(r.patch);
+    for (const [key, line] of r.lines) this.append(key, line);
+  }
+  start() {
+    const id = setInterval(() => this.tick(1), 2000);
+    return () => clearInterval(id);
   }
 
   // ── 상태·결재 ──
