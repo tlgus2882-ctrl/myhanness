@@ -1,4 +1,4 @@
-import type { ToolEntry } from './office';
+import type { ToolEntry } from './tools';
 
 export function mergeDeny(current: string[], proposed: string[]): string[] {
   const missing = current.filter(c => !proposed.includes(c));

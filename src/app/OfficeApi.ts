@@ -1,25 +1,49 @@
 import type { Decision } from '../domain/decision';
-import type { Furniture, RoomId } from '../domain/office';
-import type { Model, Team, Tool } from '../domain/team';
+import type { LogEntry } from '../domain/meters';
+import type { Room, RoomId, RoomKind } from '../domain/rooms';
+import type { Runtime } from '../domain/runtimes';
+import type { Employee, Role, TeamSize } from '../domain/team';
+import type { Placement, ToolEntry } from '../domain/tools';
 
+export interface Usage { fiveHour: number | null; weekly: number | null; context: number | null } // 쓴 %, null=알 수 없음
+export interface Pending { approvalId: string; title: string; preview: string[]; warn?: string } // "바뀔 것"
 export interface OfficeState {
-  team: Team | null; rooms: RoomId[]; furniture: Furniture[]; decisions: Decision[];
-  stage: string; stages: string[]; displayLevel: 1 | 2 | 3; availableLevels: (1 | 2 | 3)[];
+  teamSize: TeamSize | null; rooms: Room[]; staff: Employee[];
+  tools: ToolEntry[]; installed: string[]; disconnected: string[]; placements: Placement[];
+  runtimes: Runtime[]; decisions: Decision[]; setupStep: number | null; // null = 끝남
+  stage: string; stages: string[]; progress: number | null; usage: Usage;
+  displayLevel: 1 | 2 | 3; availableLevels: (1 | 2 | 3)[]; log: LogEntry[];
 }
 /**
  * UI가 쓰는 유일한 포트. 오류는 reject된 Promise로 알린다.
- * 어댑터가 가드 규칙(checkInstall / assertWritable / mergeDeny)을 직접 적용하며,
- * 설치 검사에 걸리면 requestInstall이 그 이유(reason)로 reject한다.
+ * 확인이 필요한 변경은 request* → Pending(바뀔 것 미리보기) → approve(id) 두 단계다.
  * subscribe는 현재 상태를 보내지 않는다: 호출자가 getState로 먼저 읽고,
  * push가 이미 온 뒤에 도착한 getState 결과는 무시해야 한다.
  */
 export interface OfficeApi {
-  getState(): Promise<OfficeState>;
-  subscribe(fn: (s: OfficeState) => void): () => void;
+  getState(): Promise<OfficeState>; subscribe(fn: (s: OfficeState) => void): () => void;
   answer(decisionId: string, cardId: string): Promise<{ accepted: boolean }>;
-  assignRole(employeeId: string, change: { model?: Model; tool?: Tool }): Promise<void>;
-  requestInstall(toolId: string): Promise<{ approvalId: string; argv: string[] }>;
-  approveInstall(approvalId: string): Promise<void>; // 모르는 approvalId면 reject
-  requestRemove(toolId: string): Promise<{ approvalId: string; argv: string[] }>;
-  setDisplayLevel(level: 1 | 2 | 3): Promise<void>; // availableLevels 밖이면 reject
+  answerText(decisionId: string, text: string): Promise<{ accepted: boolean }>;
+  sendToCoordinator(text: string): Promise<void>; // 못 전하면 reject(이유)
+  watchConsole(employeeId: string, fn: (lines: string[]) => void): () => void;
+  watchToolLog(toolId: string, fn: (lines: string[]) => void): () => void;
+  assignRole(employeeId: string, change: { model?: string; tool?: string }): Promise<void>;
+  setEmployeeTool(employeeId: string, toolId: string, allowed: boolean): Promise<void>; // limitTools 아닌 프로그램이면 reject
+  moveEmployee(employeeId: string, roomId: RoomId): Promise<void>; // canMove false면 reject
+  setSeat(employeeId: string, at: [number, number]): Promise<void>; // at = 책상이 있는 방 왼쪽 위 기준 칸
+  addRoom(input: { name: string; kind: RoomKind; row: 0 | 1 }): Promise<RoomId>;
+  resizeRoom(roomId: RoomId, size: { w?: number; h?: number }): Promise<void>;
+  placeTool(toolId: string, roomId: RoomId): Promise<void>; // 연결됨만. 같은 방에 이미 있으면 reject
+  movePlacement(placementId: string, at: [number, number]): Promise<void>; // at = 방 왼쪽 위 기준 칸
+  unplace(placementId: string): Promise<void>;
+  requestInstall(toolId: string, roomId?: RoomId): Promise<Pending>; // context7 버전 확인 불가면 reject
+  requestCustomInstall(command: string): Promise<Pending>; // parseInstall 실패·이름 중복이면 reject
+  requestDisconnect(toolId: string): Promise<Pending>; requestReconnect(toolId: string): Promise<Pending>;
+  requestDelete(toolId: string): Promise<Pending>;
+  requestAddEmployee(input: { role: Role; name: string; tool: string; model: string; room: RoomId }): Promise<Pending>;
+  requestRemoveEmployees(ids: string[]): Promise<Pending>;
+  requestAddRuntime(input: { name: string; cmd: string; signal: 'json' | 'text'; models: string }): Promise<Pending>;
+  requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>): Promise<Pending>;
+  approve(approvalId: string): Promise<void>; // 모르는 id·재사용 id는 reject
+  setDisplayLevel(level: 1 | 2 | 3): Promise<void>;
 }

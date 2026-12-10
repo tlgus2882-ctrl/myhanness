@@ -4,6 +4,6 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   testMatch: '**/*.spec.ts',
-  use: { baseURL: 'http://localhost:5173' },
-  webServer: { command: 'pnpm dev', url: 'http://localhost:5173', reuseExistingServer: !process.env.CI },
+  use: { baseURL: 'http://localhost:5174' },
+  webServer: { command: 'pnpm dev --port 5174 --strictPort', url: 'http://localhost:5174', reuseExistingServer: !process.env.CI },
 });
