@@ -6,9 +6,12 @@ const SPEED = 4; // 칸/초
 
 /** 방이 바뀌면 문 → 복도 → 문을 지나는 길, 같은 방이면 곧장 */
 export function walkPath(from: string | null, to: string | null, rects: Record<string, Rect>, mid: number, p: P): P[] {
-  const a = from && from !== to ? rects[from] : undefined, b = to ? rects[to] : undefined;
-  return a && b ? route(a, b, mid, p) : [p];
+  const b = to ? rects[to] : undefined;
+  return b && from !== to ? route((from && rects[from]) || null, b, mid, p) : [p]; // 복도(from=null)에서도 문을 거쳐 간다
 }
+/** 지금 이 점이 들어 있는 방(복도면 null) */
+export const roomAt = (rects: Record<string, Rect>, [x, y]: P): string | null =>
+  Object.keys(rects).find(id => x >= rects[id].x && x <= rects[id].x + rects[id].w && y >= rects[id].y && y <= rects[id].y + rects[id].h) ?? null;
 /** 걷는 도중 자리만 바뀌면 남은 길은 두고 마지막 점만 바꾼다 */
 export const retarget = (pts: P[], p: P): P[] => [...pts.slice(0, -1), p];
 
@@ -18,7 +21,7 @@ export function useWalk(room: string | null, p: P, rects: Record<string, Rect>, 
   const key = `${room}|${p[0]}|${p[1]}`;
   const [doneKey, setDoneKey] = useState(key);
   const live = useRef({ rects, mid, speed, p, key }); live.current = { rects, mid, speed, p, key };
-  const cur = useRef<P>(p), prev = useRef(room);
+  const cur = useRef<P>(p);
   const w = useRef<{ pts: P[]; i: number; raf: number; last: number | null }>({ pts: [p], i: 1, raf: 0, last: null });
 
   const kick = () => {
@@ -41,7 +44,7 @@ export function useWalk(room: string | null, p: P, rects: Record<string, Rect>, 
 
   useEffect(() => { // 방이 바뀜: 새 길
     const { rects: rs, mid: m, p: dest } = live.current;
-    w.current.pts = walkPath(prev.current, room, rs, m, dest); w.current.i = 0; prev.current = room;
+    w.current.pts = walkPath(roomAt(rs, cur.current), room, rs, m, dest); w.current.i = 0; // 출발은 지금 서 있는 곳
     kick();
   }, [room]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { // 자리만 바뀜: 걷는 중이면 마지막 점만 교체

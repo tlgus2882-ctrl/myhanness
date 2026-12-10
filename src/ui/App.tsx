@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { OfficeApi, OfficeState } from '../app/OfficeApi';
 import { TopBar } from './TopBar';
-import { Window } from './Window';
 import { useOffice } from './useOffice';
 import { OfficeView } from './OfficeView';
 import type { WindowSpec } from './windows';
@@ -29,32 +28,34 @@ export function App({ api }: { api: OfficeApi }) {
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [openWindow]);
+  const win = state ? titleOf(openWindow, state) : null;
+  useEffect(() => { if (openWindow && win === undefined) setOpenWindow(null); }, [openWindow, win]); // 대상이 사라진 창은 닫는다
   if (!state) return null;
   const close = () => setOpenWindow(null);
-  const win = titleOf(openWindow, state);
+  const openW = (w: WindowSpec) => { if (w.kind === 'room') setSelectedRoom(w.roomId); setOpenWindow(w); };
   const ctx = { api, state, onClose: close };
   return (
     <>
       <TopBar api={api} state={state} zoom={zoom} setZoom={setZoom} speed={speed} setSpeed={setSpeed} onGuide={() => setGuide(g => (g === 'menu' ? null : 'menu'))} />
       {guide === 'menu' && <GuideMenu onClose={() => setGuide(null)} onPick={(i) => setGuide(i === 'all' ? { tour: true, i: 0 } : { tour: false, i })} />}
       {guide && guide !== 'menu' && <GuideStep key={`${guide.tour}${guide.i}`} i={guide.i} tour={guide.tour} onNext={() => setGuide({ tour: true, i: Math.min(guide.i + 1, STEPS.length - 1) })} onDone={endGuide} />}
-      <main><OfficeView state={state} api={api} zoom={zoom} setZoom={setZoom} speed={speed} selectedRoom={selectedRoom} setSelectedRoom={setSelectedRoom} open={setOpenWindow} /></main>
-      <BuildMenu api={api} state={state} selectedRoom={selectedRoom} open={setOpenWindow} tab={tab} setTab={setTab} />
-      <ChatBar api={api} state={state} open={setOpenWindow} />
-      {openWindow?.kind === 'inbox' ? <InboxWindow api={api} state={state} onClose={close} open={setOpenWindow} />
+      <main><OfficeView state={state} api={api} zoom={zoom} setZoom={setZoom} speed={speed} selectedRoom={selectedRoom} setSelectedRoom={setSelectedRoom} open={openW} /></main>
+      <BuildMenu api={api} state={state} selectedRoom={selectedRoom} open={openW} tab={tab} setTab={setTab} />
+      <ChatBar api={api} state={state} open={openW} />
+      {openWindow?.kind === 'inbox' ? <InboxWindow api={api} state={state} onClose={close} open={openW} />
         : openWindow?.kind === 'log' ? <LogWindow state={state} onClose={close} />
         : openWindow?.kind === 'room' && win ? <RoomWindow {...ctx} roomId={openWindow.roomId} setSelected={setSelectedRoom} openTools={() => setTab('도구')} />
         : openWindow?.kind === 'addRoom' ? <AddRoom {...ctx} />
         : openWindow?.kind === 'removeRooms' ? <RemoveRooms {...ctx} />
         : openWindow?.kind === 'addEmployee' ? <AddEmployee {...ctx} />
-        : openWindow?.kind === 'employee' && win ? <EmployeeWindow key={openWindow.employeeId} {...ctx} employeeId={openWindow.employeeId} open={setOpenWindow} />
+        : openWindow?.kind === 'employee' && win ? <EmployeeWindow key={openWindow.employeeId} {...ctx} employeeId={openWindow.employeeId} open={openW} />
         : openWindow?.kind === 'removeEmployees' ? <RemoveEmployees key={(openWindow.ids ?? []).join()} {...ctx} ids={openWindow.ids} />
         : openWindow?.kind === 'addRuntime' ? <AddRuntime {...ctx} />
-        : openWindow?.kind === 'furniture' && win ? <FurnitureWindow key={openWindow.placementId} {...ctx} placementId={openWindow.placementId} open={setOpenWindow} />
+        : openWindow?.kind === 'furniture' && win ? <FurnitureWindow key={openWindow.placementId} {...ctx} placementId={openWindow.placementId} open={openW} />
         : openWindow?.kind === 'install' ? <InstallWindow key={openWindow.toolId} {...ctx} toolId={openWindow.toolId} selectedRoom={selectedRoom} />
         : openWindow?.kind === 'toolState' ? <ToolStateWindow key={`${openWindow.toolId}:${openWindow.action}`} {...ctx} toolId={openWindow.toolId} action={openWindow.action} />
         : openWindow?.kind === 'customTool' ? <CustomToolWindow key={openWindow.request ?? ''} api={api} request={openWindow.request} onClose={close} />
-        : win && <Window title={win.title} onClose={close}><p>준비 중</p></Window>}
+        : null}
     </>
   );
 }

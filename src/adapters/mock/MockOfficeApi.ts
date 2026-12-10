@@ -280,7 +280,7 @@ export class MockOfficeApi implements OfficeApi {
     const name = input.name.trim();
     if (!name) throw new Error('이름을 입력해 주세요');
     if (/[/\\\n\r;&|`$<>]|\.\./.test(name)) throw new Error('이름에 쓸 수 없는 글자가 있어요 (/ \\ .. ; & | ` $ < > 줄바꿈)');
-    if (this.state.staff.some(e => e.name === name)) throw new Error('이미 있는 이름이에요');
+    if (this.state.staff.some(e => e.name.toLowerCase() === name.toLowerCase())) throw new Error('이미 있는 이름이에요');
     const rt = this.state.runtimes.find(r => r.name === input.tool);
     if (!rt) throw new Error(`없는 AI 프로그램: ${input.tool}`);
     if (!workRooms(this.state.rooms).some(r => r.id === input.room)) throw new Error('배정할 수 없는 방이에요');
@@ -288,7 +288,7 @@ export class MockOfficeApi implements OfficeApi {
     assertWritable(file);
     const roomName = this.room(input.room).name;
     return this.pending('직원', `${name} 채용`, [file, `---\nname: ${name}\nmodel: ${input.model}\n---`, `harness-team.json: ${name} → ${roomName}`], () => {
-      if (this.state.staff.some(x => x.name === name)) throw new Error('이미 있는 이름이에요');
+      if (this.state.staff.some(x => x.name.toLowerCase() === name.toLowerCase())) throw new Error('이미 있는 이름이에요');
       if (!workRooms(this.state.rooms).some(r => r.id === input.room)) throw new Error('배정할 수 없는 방이에요');
       const e: Employee = {
         id: `${input.role}-${++this.seq}`, role: input.role, name, model: input.model, tool: input.tool, status: '대기 중',

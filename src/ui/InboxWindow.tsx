@@ -8,11 +8,13 @@ interface Props { api: OfficeApi; state: OfficeState; onClose: () => void; open:
 export function InboxWindow({ api, state, onClose, open }: Props) {
   const d = state.decisions[0];
   const [busy, setBusy] = useState(false);
-  const [text, setText] = useState('');
-  const [late, setLate] = useState(false);
+  const [draft, setDraft] = useState({ id: '', v: '' }); // 결재마다 새로: 다른 결재의 글·알림은 보이지 않는다
+  const [lateId, setLateId] = useState('');
+  const text = draft.id === d?.id ? draft.v : '', late = !!d && lateId === d.id;
+  const setText = (v: string) => setDraft({ id: d?.id ?? '', v });
   const run = async (f: () => Promise<{ accepted: boolean }>, after?: () => void) => {
     setBusy(true);
-    try { const r = await f(); setLate(!r.accepted); if (r.accepted) { setText(''); after?.(); } } finally { setBusy(false); }
+    try { const r = await f(); setLateId(r.accepted ? '' : d?.id ?? ''); if (r.accepted) { setText(''); after?.(); } } finally { setBusy(false); }
   };
   return (
     <Window title="결재함" onClose={onClose}>

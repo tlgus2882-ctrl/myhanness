@@ -2,8 +2,9 @@ export type LogKind = '결재' | '도구' | '직원' | '대화';
 export interface LogEntry { at: string; kind: LogKind; text: string }
 
 export function meter(used: number | null): { left: number; tone: 'ok' | 'warn' | 'bad' } | null {
-  if (used === null) return null;
-  return { left: Math.max(0, Math.round(100 - used)), tone: used >= 80 ? 'bad' : used >= 70 ? 'warn' : 'ok' };
+  if (used === null || !Number.isFinite(used)) return null;
+  const u = Math.min(100, Math.max(0, used));
+  return { left: Math.round(100 - u), tone: u >= 80 ? 'bad' : u >= 70 ? 'warn' : 'ok' };
 }
 
 export const appendLog = (log: LogEntry[], e: LogEntry, cap = 500): LogEntry[] => [...log, e].slice(-cap);

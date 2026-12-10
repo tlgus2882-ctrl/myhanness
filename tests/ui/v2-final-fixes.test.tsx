@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../../src/ui/App';
 import { MockOfficeApi } from '../../src/adapters/mock/MockOfficeApi';
@@ -36,7 +36,8 @@ test('I2 책상 위치는 방 기준: 앞 방이 커져도 같은 방 안에 있
   await api.resizeRoom('ceo', { w: 12 }); await api.addRoom({ name: '새방', kind: 'general', row: 0 }); await api.resizeRoom('advice', { w: 9 });
   const s1 = await api.getState();
   const x1 = layoutRooms(s1.rooms).rects[home].x;
-  expect(left()).toBe((x1 + 2) * CELL);
+  expect(x1).not.toBe(x0);
+  await waitFor(() => expect(left()).toBe((x1 + 2) * CELL));
 });
 test('I3 대상이 사라지면 창을 닫는다(Esc로 방 선택이 풀린다)', async () => {
   const api = new MockOfficeApi({ setupDone: true, teamSize: 'small' });

@@ -30,11 +30,11 @@ export interface OfficeApi {
   assignRole(employeeId: string, change: { model?: string; tool?: string }): Promise<void>;
   setEmployeeTool(employeeId: string, toolId: string, allowed: boolean): Promise<void>; // limitTools 아닌 프로그램이면 reject
   moveEmployee(employeeId: string, roomId: RoomId): Promise<void>; // canMove false면 reject
-  setSeat(employeeId: string, at: [number, number]): Promise<void>;
+  setSeat(employeeId: string, at: [number, number]): Promise<void>; // at = 책상이 있는 방 왼쪽 위 기준 칸
   addRoom(input: { name: string; kind: RoomKind; row: 0 | 1 }): Promise<RoomId>;
   resizeRoom(roomId: RoomId, size: { w?: number; h?: number }): Promise<void>;
   placeTool(toolId: string, roomId: RoomId): Promise<void>; // 연결됨만. 같은 방에 이미 있으면 reject
-  movePlacement(placementId: string, at: [number, number]): Promise<void>;
+  movePlacement(placementId: string, at: [number, number]): Promise<void>; // at = 방 왼쪽 위 기준 칸
   unplace(placementId: string): Promise<void>;
   requestInstall(toolId: string, roomId?: RoomId): Promise<Pending>; // context7 버전 확인 불가면 reject
   requestCustomInstall(command: string): Promise<Pending>; // parseInstall 실패·이름 중복이면 reject
