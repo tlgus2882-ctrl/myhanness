@@ -49,16 +49,16 @@ export function parseInstall(cmd: string): Parsed {
   if (head === 'npx' || head === 'uvx') return no('npx/uvx만으로는 설치가 아니에요. `claude mcp add <이름> -- npx ...` 모양으로 적어 주세요');
   if (head === 'claude') {
     if (sub !== 'mcp' || argv[2] !== 'add') return no('claude mcp add 명령만 쓸 수 있어요');
-    let i = 3;
-    while (i < argv.length && argv[i].startsWith('-') && argv[i] !== '--') {
+    let name: string | undefined;
+    for (let i = 3; i < argv.length && argv[i] !== '--'; i++) { // options are checked wherever they appear, until the server command
+      if (!argv[i].startsWith('-')) { name ??= argv[i]; continue; }
       const [flag, val] = [argv[i], argv[i + 1]];
       const okOpt = (['-t', '--transport'].includes(flag) && ['http', 'sse', 'stdio'].includes(val))
         || (['-s', '--scope'].includes(flag) && val === 'local');
       if (!okOpt) return no('MCP 옵션은 --transport(http|sse|stdio)와 --scope local만 쓸 수 있어요');
-      i += 2;
+      i++;
     }
-    const name = argv[i];
-    if (!name || name === '--') return no('MCP 서버 이름이 없어요');
+    if (!name) return no('MCP 서버 이름이 없어요');
     if (!/^[\w-]+$/.test(name)) return no('MCP 서버 이름은 영문·숫자·_·-만 쓸 수 있어요');
     return { ok: true, argv, type: 'mcp', name, pkg: name };
   }
