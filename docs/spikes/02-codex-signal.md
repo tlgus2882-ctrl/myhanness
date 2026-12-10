@@ -14,7 +14,7 @@
 - 세션 기록(`~/.codex/sessions/`)은 구조만 읽었다. 내용은 옮기지 않았다. 실행 중에 2초 간격으로 줄 수를 쟀다.
 - 재현(저장소 루트에서):
   ```bash
-  S=/private/tmp/claude-501/s/108737789218/scratchpad/codex-spike
+  S=$(mktemp -d)
   mkdir -p $S && cd $S
   SPIKE_LOG=$S/notify.jsonl codex exec --json --skip-git-repo-check -s workspace-write -C $S \
     -c 'notify=["node","<저장소 절대경로>/spikes/02-codex-signal/notify-log.mjs"]' \

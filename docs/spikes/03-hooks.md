@@ -14,7 +14,7 @@
 - 훅은 스크래치 프로젝트에만 등록했다. 이 저장소 설정과 사용자 설정은 건드리지 않았다.
 - 재현(저장소 루트에서):
   ```bash
-  S=/private/tmp/claude-501/s/108737789218/scratchpad/hooks-spike
+  S=$(mktemp -d)
   mkdir -p $S && node spikes/03-hooks/run.mjs $S
   cat $S/hooks.jsonl      # 이벤트 순서와 필드 이름
   ```
@@ -63,17 +63,19 @@
 - SubagentStart: `agent_id`(17자), `agent_type`(문자열). 모델·프롬프트·부모 ID 필드 없음.
 - SubagentStop: Stop의 필드에 `agent_id`, `agent_type`, `agent_transcript_path`(서브에이전트 기록 파일 경로) 추가.
 
-**서브에이전트 구분**: SubagentStart·SubagentStop, 그리고 서브에이전트 안에서 일어나는 도구 훅(PreToolUse, PostToolUse, PostToolBatch)에 `agent_id`와 `agent_type`이 붙는다. 부모 세션의 훅에는 없다. 이 실행에서 `agent_type`의 길이(15자)가 요청한 `subagent_type`(`general-purpose`)과 같다. 값은 적지 않았다. 어떤 훅에도 `model` 필드는 없었다.
+**서브에이전트 구분**: SubagentStart·SubagentStop, 그리고 서브에이전트 안에서 일어나는 도구 훅(PreToolUse, PostToolUse, PostToolBatch)에 `agent_id`와 `agent_type`이 붙는다. 부모 세션의 훅에는 없다. 이 실행에서 `agent_type`의 길이(15자)가 요청한 `subagent_type`(`general-purpose`)과 같다. 값은 적지 않았다. 이 시나리오(헤드리스, general-purpose)에서는 어떤 훅에도 `model` 필드가 없었다.
 
 ## 결론
-- 서브에이전트는 `agent_id`(개별 실행)와 `agent_type`(종류)으로 구분된다. 이름 대신 종류 문자열이다. **모델은 훅에서 알 수 없다**(`model` 필드 없음).
+- 서브에이전트는 `agent_id`(개별 실행)와 `agent_type`(종류)으로 구분된다. 이름 대신 종류 문자열이다. **이 시나리오(헤드리스, general-purpose)에서는 훅에 `model` 필드가 없었다.**
 - 서브에이전트 안에서 일어난 도구 호출은 `agent_id`로 그 서브에이전트에 묶는다. 이 값이 없으면 부모(조율자) 호출이다.
 - 역할 연결은 `agent_type` → 역할 표(우리가 정의)로 한다. 사용자 정의 서브에이전트가 `agent_type`에 자기 이름을 넣는지는 **미확인**(이번에는 `general-purpose`만 시험).
 - 한 세션에 서브에이전트가 여럿 동시에 도는 경우(병렬)와 Agent 도구의 `tool_input` 안 필드(모델 지정 등)는 이번에 확인하지 못했다.
 - 대화형 세션에서 같은 이벤트가 같은 순서로 오는지는 **미확인(대화형 세션)**. 권한 요청·알림·압축 계열 이벤트의 내용도 이번 시나리오에서 오지 않아 미확인.
+- 플러그인 훅으로 등록했을 때 같은지 미확인.
+- 훅이 Claude를 막거나 늦추지 않는지(지연) 미확인.
 
 ## 설계에 미치는 영향
 - 표시 1단계(이슈·단계)에 쓸 이벤트: SessionStart/SessionEnd(세션 시작·끝), UserPromptSubmit(새 요청 = 단계 시작), Stop(턴 끝), SubagentStart/SubagentStop(작업자 투입·복귀), PostToolBatch(한 묶음의 일이 끝남). 이슈 번호는 훅에 없으므로 `gh`와 `cwd`/브랜치로 잇는다.
 - 표시 2·3단계(행동)에 쓸 이벤트: PreToolUse/PostToolUse(`tool_name`, `tool_input`, `duration_ms`로 "무엇을 하는 중"과 걸린 시간), PostToolUseFailure(실패, 이번에는 안 옴), MessageDisplay(말하는 중). `tool_input`·`tool_response`는 크고 민감할 수 있으니 서버가 필요한 필드만 뽑아 둔다.
-- 서브에이전트 ↔ 역할: `agent_type` → 역할 표로 매핑하고, 같은 `agent_id`의 도구 훅을 그 직원의 행동으로 쌓는다. `agent_id`가 없으면 조율자. 서브에이전트가 쓴 모델은 훅으로 얻을 수 없으므로 모델 표시는 `agent_transcript_path`의 기록을 읽거나 생략한다(기록 형식은 확인 안 함).
-- ADR 0008 "결과"는 바꾸지 않았다. 서브에이전트는 구분 가능하다(모델만 불가).
+- 서브에이전트 ↔ 역할: `agent_type` → 역할 표로 매핑하고, 같은 `agent_id`의 도구 훅을 그 직원의 행동으로 쌓는다. `agent_id`가 없으면 조율자. 서브에이전트가 쓴 모델은 훅에 없었으므로 모델은 앱이 정한 역할 표(ADR 0002)에서 가져온다.
+- ADR 0008 "결과"는 바꾸지 않았다. 서브에이전트는 구분 가능하다(모델은 훅에 없었음).
