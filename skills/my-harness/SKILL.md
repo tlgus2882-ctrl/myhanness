@@ -57,6 +57,7 @@ description: "새 프로젝트를 시작하거나 기존 프로젝트에 내 하
 - 역할별 기본 모델(실행 Sonnet, 어드바이저 Opus, 리뷰어 Sonnet), rtk, 포니테일이 설정돼 있는지 확인한다. 없으면 설치 방법을 보여 주거나, 사용자가 괜찮다고 하면 건너뛴다(다른 사람은 없을 수 있다).
 - HARNESS.md의 공통 deny 목록과 고른 유형 블록의 추가 deny를 `.claude/settings.json`에 넣는다. 이미 파일이 있으면 기존 내용과 합치고, 무엇을 더했는지 보여 준다. 프로젝트에 맞게 더할 것(운영 DB 마이그레이션 명령 등)이 보이면 제안한다.
 - 커밋된 테스트 보호 훅: `${CLAUDE_PLUGIN_ROOT}/hooks/protect-committed-tests.mjs`(플러그인 경로 `hooks/protect-committed-tests.mjs`)를 프로젝트 `.claude/hooks/`로 복사하고, `PreToolUse` 훅(matcher `Edit|Write|MultiEdit|NotebookEdit`, command `node "$CLAUDE_PROJECT_DIR/.claude/hooks/protect-committed-tests.mjs"`)을 `.claude/settings.json`에 합친다. 무엇을 더했는지 사용자에게 보여 준다.
+- 컨텍스트 점검 훅: `${CLAUDE_PLUGIN_ROOT}/hooks/context-check.mjs`(플러그인 경로 `hooks/context-check.mjs`)도 프로젝트 `.claude/hooks/`로 복사하고, `Stop` 훅(`node "$CLAUDE_PROJECT_DIR/.claude/hooks/context-check.mjs"`)과 `PostCompact` 훅(`node "$CLAUDE_PROJECT_DIR/.claude/hooks/context-check.mjs" restore`)을 `.claude/settings.json`에 합친다. `.gitignore`에 `.claude/harness-office/`와 `.claude/settings.local.json`이 있는지 확인하고 없으면 더한다. 작업 끝에 70%면 compact를 묻고 80%면 자동 compact가 돈다고 알린다.
 - `Edit(.github/workflows/**)` deny가 들어가므로 CI 워크플로는 사용자가 직접 고친다고 알린다. `.github/CODEOWNERS`에 `.github/workflows/**`의 리뷰어를 사용자로 두자고 제안한다.
 - pnpm을 쓰면 설치 스크립트(postinstall 등)를 돌려도 되는 패키지만 `onlyBuiltDependencies`에 적는다.
 - **최소 버전 확인**: HARNESS.md "2. 도구 연결 규칙"에 적힌 최소 버전(Claude Code, Node.js 등)과 지금 설치된 버전을 비교하고, 낮으면 올리자고 먼저 말한다. Context7을 쓰면 그 버전도 확인한다.

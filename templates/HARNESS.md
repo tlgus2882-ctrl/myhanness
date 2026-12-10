@@ -93,6 +93,21 @@
 }
 ```
 
+- **컨텍스트 관리**: 작업(Claude가 차례를 넘길 때)이 끝났을 때만 점검하고, 작업 중간에는 끼어들지 않는다. `Stop` 훅(`.claude/hooks/context-check.mjs`)이 컨텍스트 사용량을 보고, 70% 이상 80% 미만이면 compact를 권하며 할지 묻고, 80% 이상이면 `.claude/settings.local.json`의 `env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`를 지금 사용량보다 낮게 적어 다음 요청에서 자동 compact가 돌게 한다. compact 뒤 `PostCompact` 훅(`context-check.mjs restore`)이 원래 값으로 되돌린다. 훅 파일은 플러그인에 들어 있고(`hooks/context-check.mjs`) 스킬이 프로젝트로 복사한다. 창 크기는 200k로 추정하고(넘었으면 1M), 다르면 env `HARNESS_CONTEXT_WINDOW`로 바로잡는다.
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/context-check.mjs\"" }] }
+    ],
+    "PostCompact": [
+      { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/context-check.mjs\" restore" }] }
+    ]
+  }
+}
+```
+
 - 강제 푸시는 `--force` 위치에 따라 매칭이 갈려서 두 줄로 막는다.
 - `Edit(.github/workflows/**)`는 CI 워크플로를 사람만 고치게 한다. pnpm은 `onlyBuiltDependencies`에 적은 패키지만 설치 스크립트(postinstall 등)를 돌리게 한다. 2026년 11월 wfx-loot 공격이 이 두 경로로 자격증명을 빼 갔다.
 
@@ -209,7 +224,7 @@ P0 예시: 앱이 안 열림, 로그인·결제 같은 핵심 흐름이 막힘.
 작성자의 개인 메모다. 다른 사용자는 자기 의문으로 바꾸거나 지운다.
 
 - [ ] 브랜치·워크트리 이름 규칙
-- [ ] 컴팩트 타이밍: 이슈 하나가 끝날 때? 워크트리 하나가 끝날 때?
+- [x] 컴팩트 타이밍: 이슈 하나가 끝날 때? 워크트리 하나가 끝날 때? → 작업 끝 70% 묻기 / 80% 자동
 - [ ] 서브에이전트 역할별 모델 구성
 - [ ] 머지 큐를 쓸 때 PR 묶음과 큐 묶음이 겹쳐 실패 원인 찾기가 어려워지는 문제
 - [ ] 크롤링 방법과 허용 범위
