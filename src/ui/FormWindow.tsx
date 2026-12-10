@@ -16,6 +16,7 @@ export function FormWindow({ title, fields, preview, okLabel, onOk, onClose, war
   const id = useId();
   const [v, setV] = useState<Values>(() => initial(fields));
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
   const set = (key: string, val: string) => {
     const next = { ...v, [key]: val };
     for (const f of fields) {
@@ -24,7 +25,7 @@ export function FormWindow({ title, fields, preview, okLabel, onOk, onClose, war
     }
     setV(next);
   };
-  const ok = async () => { try { await onOk(v); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } };
+  const ok = async () => { setBusy(true); try { await onOk(v); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false); } }; // 성공하면 창이 닫힌다
   return (
     <Window title={title} onClose={onClose}>
       {fields.map(f => (
@@ -38,7 +39,7 @@ export function FormWindow({ title, fields, preview, okLabel, onOk, onClose, war
       <section aria-label="바뀔 것"><b>바뀔 것</b><ul>{preview(v).map((l, i) => <li key={i}>{l}</li>)}</ul></section>
       {warn && <p className="note">{warn}</p>}
       {err && <p role="alert" className="note">{err}</p>}
-      <div className="actions"><button onClick={ok}>{okLabel}</button><button onClick={onClose}>취소</button></div>
+      <div className="actions"><button disabled={busy} onClick={ok}>{okLabel}</button><button onClick={onClose}>취소</button></div>
     </Window>
   );
 }

@@ -13,7 +13,8 @@ export function BuildMenu({ api, state, selectedRoom, open, tab, setTab }: Props
   const of = (s: string) => state.tools.filter(t => toolState(t.id, state.installed, state.disconnected) === s);
   const place = async (toolId: string) => {
     if (!room) return setNote('먼저 사무실에서 방을 누르세요');
-    try { await api.placeTool(toolId, room.id); setNote(''); } catch { setNote('이미 이 방에 있어요'); }
+    if (state.placements.some(p => p.toolId === toolId && p.room === room.id)) return setNote('이미 이 방에 있어요');
+    try { await api.placeTool(toolId, room.id); setNote(''); } catch (e) { setNote(e instanceof Error ? e.message : String(e)); }
   };
   const col = (title: string, items: React.ReactNode) => <div className="col"><small>{title}</small><div className="chips">{items}</div></div>;
   return (

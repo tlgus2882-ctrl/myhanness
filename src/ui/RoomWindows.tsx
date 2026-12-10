@@ -53,6 +53,7 @@ export function RemoveRooms({ api, state, onClose }: Ctx) {
   const [step, setStep] = useState(1);
   const [moves, setMoves] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
   const removable = state.rooms.filter(r => !r.fixed && r.kind !== 'ceo' && r.kind !== 'inbox');
   const gone = new Set(picked), left = workRooms(state.rooms, gone);
   const hasStaff = (id: string) => state.staff.filter(e => e.home === id).length;
@@ -62,7 +63,7 @@ export function RemoveRooms({ api, state, onClose }: Ctx) {
     if (!left.length) return setErr('직원이 옮겨 갈 방이 남지 않아요. 모든 일하는 방을 지울 수는 없어요');
     setErr(''); setMoves(Object.fromEntries(movers.map(e => [e.id, suggestRoom(e.role, state.rooms, gone)!]))); setStep(2);
   };
-  const ok = async () => { try { const p = await api.requestRemoveRooms(picked, moves); await api.approve(p.approvalId); onClose(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } };
+  const ok = async () => { setBusy(true); try { const p = await api.requestRemoveRooms(picked, moves); await api.approve(p.approvalId); onClose(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false); } };
   const names = picked.map(id => state.rooms.find(r => r.id === id)?.name).join(', ');
   return (
     <Window title="방 제거" onClose={onClose}>
@@ -83,7 +84,7 @@ export function RemoveRooms({ api, state, onClose }: Ctx) {
             <select aria-label={`${e.name}이 갈 방`} value={moves[e.id]} onChange={ev => setMoves({ ...moves, [e.id]: ev.target.value })}>{left.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
         ))}
         {err && <p role="alert" className="note">{err}</p>}
-        <div className="actions"><button onClick={ok}>{movers.length ? '직원 옮기고 지우기' : '지우기'}</button><button onClick={onClose}>취소</button></div>
+        <div className="actions"><button disabled={busy} onClick={ok}>{movers.length ? '직원 옮기고 지우기' : '지우기'}</button><button onClick={onClose}>취소</button></div>
       </>}
     </Window>
   );
