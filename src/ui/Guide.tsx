@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export const SEEN_KEY = 'harness.guide.seen';
 export const STEPS: { name: string; text: string; target: string }[] = [
@@ -29,7 +29,20 @@ export function GuideMenu({ onPick, onClose }: { onPick: (i: number | 'all') => 
 
 export function GuideStep({ i, tour, onNext, onDone }: { i: number; tour: boolean; onNext: () => void; onDone: () => void }) {
   const s = STEPS[i];
-  const rect = document.querySelector(s.target)?.getBoundingClientRect(); // 없으면 스포트라이트 없이 글만
+  const [rect, setRect] = useState<DOMRect>();
+  const primary = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => { // 대상이 없으면 스포트라이트 없이 글만
+    const measure = () => setRect(document.querySelector(s.target)?.getBoundingClientRect());
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [s.target]);
+  useEffect(() => { primary.current?.focus(); }, []);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onDone(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [onDone]);
   const last = i === STEPS.length - 1;
   return (
     <>
@@ -40,8 +53,8 @@ export function GuideStep({ i, tour, onNext, onDone }: { i: number; tour: boolea
         <div className="guide-btns">
           {tour ? <>
             {!last && <button onClick={onDone}>건너뛰기</button>}
-            <button className="on" onClick={last ? onDone : onNext}>{last ? '끝' : '다음'}</button>
-          </> : <button className="on" onClick={onDone}>닫기</button>}
+            <button ref={primary} className="on" onClick={last ? onDone : onNext}>{last ? '끝' : '다음'}</button>
+          </> : <button ref={primary} className="on" onClick={onDone}>닫기</button>}
         </div>
       </div>
     </>

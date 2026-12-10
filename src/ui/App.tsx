@@ -22,8 +22,8 @@ export function App({ api }: { api: OfficeApi }) {
   const [openWindow, setOpenWindow] = useState<WindowSpec | null>(null); // 한 번에 창 하나
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('도구');
-  const [guide, setGuide] = useState<GuideState>(() => (localStorage.getItem(SEEN_KEY) ? null : { tour: true, i: 0 }));
-  const endGuide = () => { localStorage.setItem(SEEN_KEY, '1'); setGuide(null); };
+  const [guide, setGuide] = useState<GuideState>(() => { try { return localStorage.getItem(SEEN_KEY) ? null : { tour: true, i: 0 }; } catch { return null; } }) // 저장소를 못 읽으면 본 걸로 친다;
+  const endGuide = () => { setGuide(null); try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* 저장 실패해도 닫힌다 */ } };
   useEffect(() => { // Esc: 열린 창이 없을 때만 방 선택 해제 (창은 Window가 닫는다)
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !openWindow) setSelectedRoom(null); };
     window.addEventListener('keydown', h);
