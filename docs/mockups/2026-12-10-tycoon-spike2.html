@@ -194,10 +194,10 @@ function layout() {
 const R = id => rooms.find(r => r.id === id);
 function doorPt(r) { return [(r.door + .5) * T, r.row === 0 ? (r.y + r.h + .5) * T : (r.y - .5) * T]; }
 const corrMid = (CORR_Y + CORR_H / 2) * T;
-function seat(e) { // 방 안 자리
-  const r = R(e.room); if (!r) return [T * 2, corrMid];
+function seat(e) { // 자기 방(home) 안 자리
+  const r = R(e.home); if (!r) return [T * 2, corrMid];
   if (e.role === 'coordinator') return [(r.x + 2.6) * T, (r.y + 3.4) * T];
-  const mates = emps.filter(m => m.home === e.home && m.role !== 'coordinator'), i = mates.indexOf(e);
+  const mates = emps.filter(m => m.home === e.home && m.role !== 'coordinator'), i = mates.includes(e) ? mates.indexOf(e) : mates.length; // 아직 명단에 없으면 다음 자리
   const per = Math.max(1, Math.floor((r.w - 1) / 3)), cx = i % per, cy = Math.floor(i / per);
   return [(r.x + 1.6 + cx * 3) * T, (r.y + 2.6 + cy * 2.6) * T];
 }
@@ -268,7 +268,8 @@ function tickAI() {
     else if (roll < .85) { say(e, '🔍', 'PR 리뷰 부탁해요', 99999); e.status = '리뷰 요청'; goTo(e, 'review', () => { log(`${e.name}이 리뷰를 맡겼어요`); const rv = emps.find(x => x.role === 'reviewer'); if (rv) setActivity(rv, 'review'); goHome(e); }); }
     else { // 일 끝 → 퇴근
       setActivity(e, 'done'); progress = Math.min(100, progress + 10); log(`✅ ${e.name}이 이슈를 끝냈어요 (진행 ${progress}%)`); usage.h5 += 3; usage.week += 1; usage.ctx += 4;
-      setTimeout(() => { e.home = null; route(e, e.room, [T, corrMid]); e.leaving = true; }, 2000);
+      setTimeout(() => { const old = e.home; e.home = null; route(e, e.room, [T, corrMid]); e.leaving = true;
+        emps.filter(m => m.home === old && m !== e && !m.path.length).forEach(m => route(m, old, seat(m))); }, 2000); // 빈 자리 당겨 앉기
     }
   } else if (e.role === 'operator') { say(e, '📣', '진행 보고', 99999); e.status = '보고 중'; goTo(e, 'ceo', () => { log(`${e.name}이 보고했어요`); goHome(e); }); }
   else if (e.role === 'reviewer') setActivity(e, Math.random() < .5 ? 'review' : 'read');
