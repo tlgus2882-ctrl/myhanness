@@ -241,6 +241,17 @@ function route(e, roomId, pt) {
 }
 
 // ── 직원 ──
+const workRooms = (except = new Set()) => rooms.filter(r => r.kind !== 'inbox' && r.kind !== 'ceo' && !except.has(r.id));
+function suggestRoom(role, except = new Set()) { // 역할에 맞는 방 → 없으면 팀 방 → 아무 방
+  const ok = id => R(id) && !except.has(id), want = { reviewer: ['review'], advisor: ['advice'], operator: ['teamB', 'teamA'] }[role] || [];
+  return want.find(ok) || workRooms(except).find(r => r.kind === 'team')?.id || workRooms(except)[0]?.id;
+}
+function moveEmp(e, roomId) {
+  if (!R(roomId) || e.home === roomId) return; const from = R(e.home)?.name;
+  const atHome = e.room === e.home && !e.leaving; e.home = roomId; e.seatRel = null;
+  if (atHome) route(e, roomId, seat(e)); // 다른 방에 일하러 가 있으면 일을 마치고 새 방으로 돌아온다
+  say(e, '🚶', `${R(roomId).name}로 옮겨요`); conlog(e, `일하는 방 ${from} → ${R(roomId).name}`); log(`🚶 ${e.name}: ${from} → ${R(roomId).name}`);
+}
 function addEmp(o) {
   const e = { tool: 'Claude Code', status: '대기 중', icon: '', bubble: '', path: [], busy: 0, console: [], tools: new Set([...installed].filter(t => TOOLS[t].type === 'MCP')), ...o };
   e.home = o.home || o.room; e.room = o.enter ? null : e.home;
@@ -282,7 +293,7 @@ function tickAI() {
   const workers = emps.filter(e => e.role === 'worker');
   // 일이 있으면 워커가 들어온다
   if (workers.length < 3 && Math.random() < .35) {
-    const room = Math.random() < .6 ? 'teamA' : (R('teamB') ? 'teamB' : 'teamA');
+    const teams = rooms.filter(r => r.kind === 'team'), room = (teams[Math.random() * teams.length | 0] || workRooms()[0])?.id; if (!room) return;
     const w = addEmp({ id: 'w' + (++workerSeq), name: '워커 ' + workerSeq, role: 'worker', model: 'Sonnet', home: room, enter: true });
     log(`🆕 ${w.name}이 이슈 #${10 + workerSeq} 때문에 들어왔어요`);
     setTimeout(() => setActivity(w, 'read'), 2500);
@@ -295,8 +306,8 @@ function tickAI() {
   if (e.role === 'worker') {
     const roll = Math.random();
     if (roll < .45) { setActivity(e, ['code', 'read', 'test', 'think'][Math.random() * 4 | 0]); useTool(e, 'GitHub', 'gh pr view 12 --json state'); }
-    else if (roll < .65) { setActivity(e, 'ask'); goTo(e, 'advice', () => { say(e, '💡', '답을 얻었어요'); log(`${e.name}이 어드바이저에게 물었어요`); goHome(e); }); }
-    else if (roll < .85) { say(e, '🔍', 'PR 리뷰 부탁해요', 99999); e.status = '리뷰 요청'; goTo(e, 'review', () => { log(`${e.name}이 리뷰를 맡겼어요`); const rv = emps.find(x => x.role === 'reviewer'); if (rv) setActivity(rv, 'review'); goHome(e); }); }
+    else if (roll < .65) { setActivity(e, 'ask'); goTo(e, whereIs('advisor') || e.home, () => { say(e, '💡', '답을 얻었어요'); log(`${e.name}이 어드바이저에게 물었어요`); goHome(e); }); }
+    else if (roll < .85) { say(e, '🔍', 'PR 리뷰 부탁해요', 99999); e.status = '리뷰 요청'; goTo(e, whereIs('reviewer') || e.home, () => { log(`${e.name}이 리뷰를 맡겼어요`); const rv = emps.find(x => x.role === 'reviewer'); if (rv) setActivity(rv, 'review'); goHome(e); }); }
     else { // 일 끝 → 퇴근
       setActivity(e, 'done'); progress = Math.min(100, progress + 10); log(`✅ ${e.name}이 이슈를 끝냈어요 (진행 ${progress}%)`); usage.h5 += 3; usage.week += 1; usage.ctx += 4;
       setTimeout(() => { const old = e.home; e.home = null; route(e, e.room, [T, corrMid]); e.leaving = true;
@@ -312,6 +323,7 @@ function tickAI() {
   if (Math.random() < .12) { const co = emps[0]; say(co, '❓', '결재 올릴게요', 99999); goTo(co, 'inbox', () => { newDecision(); goHome(co); }); }
 }
 function goTo(e, roomId, then) { const r = R(roomId); if (!r) return; route(e, roomId, [(r.x + 1.5 + Math.random() * (r.w - 3)) * T, (r.y + 2.5 + Math.random() * (r.h - 3.5)) * T]); e.onArrive = then; }
+const whereIs = role => emps.find(x => x.role === role && R(x.home))?.home; // 옮겨 간 어드바이저·리뷰어를 찾아간다
 function goHome(e) { setTimeout(() => { if (!e.home) return; route(e, e.home, seat(e)); e.onArrive = () => { e.status = '대기 중'; e.icon = ''; e.bubble = ''; }; }, 1500); }
 function useTool(e, tool, cmd) { if (!installed.has(tool)) return; (toolLog[tool] ||= []); if (toolLog[tool][0]?.startsWith('(')) toolLog[tool] = []; toolLog[tool].push(`${clockStr()} ${e.name}: ${cmd}`); }
 function newDecision() {
@@ -449,6 +461,14 @@ addEventListener('keydown', ev => { if (ev.code !== 'Space' || ev.target.closest
 function openEmp(e) {
   const b = e.el.getBoundingClientRect(), w = win(`${e.name} · ${ROLE_KO[e.role]}`, b.right + 10, b.top - 60); openEmpId = e.id;
   w.append(el('div', null, `지금: ${e.status}`));
+  if (e.role !== 'coordinator' && e.role !== 'worker') {
+    w.append(el('div', 'sec', '일하는 방'));
+    const roomSel = el('select'); roomSel.setAttribute('aria-label', '일하는 방');
+    workRooms().forEach(r => { const o = el('option', null, r.name); o.value = r.id; o.selected = r.id === e.home; roomSel.append(o); });
+    roomSel.onchange = () => { moveEmp(e, roomSel.value); render(); renderBuild(); };
+    w.append(roomSel, el('div', 'ro', '고르면 복도를 걸어서 새 방으로 가요. 자리는 그 방의 빈자리예요.'));
+  } else if (e.role === 'coordinator') w.append(el('div', 'ro', '코디네이터는 대표실에서 일해요.'));
+  else w.append(el('div', 'ro', '워커는 일이 끝나면 떠나서 방을 옮기지 않아요.'));
   w.append(el('div', 'sec', '어떤 AI로 일할까요'));
   const progSel = el('select'), modelSel = el('select'), info = el('div', 'ro');
   const fill = () => { progSel.replaceChildren(...Object.keys(RUNTIMES).map(k => { const o = el('option', null, k); o.selected = k === e.tool; return o; }), Object.assign(el('option', null, '＋ 다른 AI 추가…'), { value: '__add' }));
@@ -567,7 +587,7 @@ function formWin(title, fields, preview, okLabel, onOk, warn) {
   for (const f of fields) {
     let inp; if (f.opts) { inp = el('select'); const opts = typeof f.opts === 'function' ? f.opts(v) : f.opts; opts.forEach(([val, t]) => { const o = el('option', null, t); o.value = val; inp.append(o); }); }
     else { inp = el('input'); inp.type = 'text'; inp.placeholder = f.ph || ''; inp.maxLength = f.max || 40; if (f.value) inp.value = f.value; }
-    f.inp = inp; inp.oninput = inp.onchange = () => { upd(); fields.forEach(g => { if (g.dep === f.k) { const cur = g.inp.value; g.inp.replaceChildren(...g.opts(v).map(([val, t]) => { const o = el('option', null, t); o.value = val; o.selected = val === cur; return o; })); } }); upd(); };
+    f.inp = inp; inp.oninput = inp.onchange = () => { upd(); fields.forEach(g => { if (g.dep === f.k) { const cur = g.inp.value; g.inp.replaceChildren(...g.opts(v).map(([val, t]) => { const o = el('option', null, t); o.value = val; o.selected = !g.reset && val === cur; return o; })); } }); upd(); };
     w.append(el('div', 'sec', f.label), inp); if (f.hint) w.append(el('div', 'ro', f.hint));
   }
   upd();
@@ -615,16 +635,24 @@ function openRemoveRooms() {
   const w = win('방 제거', innerWidth / 2 - 165, 70), picks = new Map();
   w.append(el('div', 'ro', '지울 방을 모두 고르세요. 대표실·결재함은 지울 수 없어요.'));
   for (const r of rooms.filter(r => !r.fixed)) {
-    const ne = emps.filter(e => e.home === r.id).length, lab = el('label', 'row'), c = el('input'); c.type = 'checkbox'; c.disabled = ne > 0;
+    const ne = emps.filter(e => e.home === r.id).length, lab = el('label', 'row'), c = el('input'); c.type = 'checkbox';
     c.onchange = () => c.checked ? picks.set(r.id, r) : picks.delete(r.id);
-    lab.append(el('span', null, `${r.name}${ne ? ` (직원 ${ne}명 — 먼저 다른 방으로)` : ''}`), c); w.append(lab);
+    lab.append(el('span', null, `${r.name}${ne ? ` (직원 ${ne}명 · 다음 단계에서 갈 방을 정해요)` : ''}`), c); w.append(lab);
   }
   const msg = el('div', 'msg'), go = el('button', 'wbtn pri', '선택한 방 제거');
   go.onclick = () => { if (!picks.size) return msg.textContent = '지울 방을 골라 주세요';
     const list = [...picks.values()], nf = placed.filter(p => picks.has(p.room)).length, w2 = win('정말 지울까요?', innerWidth / 2 - 165, 100);
     w2.append(el('div', null, `방 ${list.length}개를 지울까요?`), el('pre', 'cmd', list.map(r => '· ' + r.name).join('\n')),
       el('div', 'ro', nf ? `안에 놓인 가구 ${nf}개도 함께 치워져요. 도구 연결은 그대로예요.` : '안에 놓인 가구는 없어요.'));
-    const ok = el('button', 'wbtn pri', '지우기'); ok.onclick = () => { rooms = rooms.filter(r => !picks.has(r.id)); placed = placed.filter(p => !picks.has(p.room)); if (picks.has(selRoom)) selRoom = null;
+    const keep = new Set(picks.keys()), dest = new Map(), staff = emps.filter(e => keep.has(e.home));
+    if (staff.length) {
+      if (!workRooms(keep).length) { w2.append(el('div', 'msg', '직원이 옮겨 갈 방이 남지 않아요. 방을 하나 남기거나 먼저 방을 추가해 주세요.')); const c2 = el('button', 'wbtn', '돌아가기'); c2.onclick = openRemoveRooms; return w2.append(c2); }
+      w2.append(el('div', 'sec', `직원 ${staff.length}명은 어디로 갈까요?`));
+      for (const e of staff) { const sel = el('select'); sel.setAttribute('aria-label', `${e.name}: 갈 방`); const def = suggestRoom(e.role, keep);
+        workRooms(keep).forEach(r => { const o = el('option', null, r.name); o.value = r.id; o.selected = r.id === def; sel.append(o); }); dest.set(e, sel);
+        const row = el('label', 'row'); row.append(el('span', null, `${e.name} (${R(e.home).name})`), sel); w2.append(row); }
+    }
+    const ok = el('button', 'wbtn pri', staff.length ? '직원 옮기고 지우기' : '지우기'); ok.onclick = () => { dest.forEach((sel, e) => moveEmp(e, sel.value)); rooms = rooms.filter(r => !picks.has(r.id)); placed = placed.filter(p => !picks.has(p.room)); if (picks.has(selRoom)) selRoom = null;
       log(`🗑 방 ${list.length}개를 지웠어요: ${list.map(r => r.name).join(', ')}`); closeWins(); render(); renderBuild(); };
     const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w2.append(ok, no); };
   const no = el('button', 'wbtn', '취소'); no.onclick = closeWins; w.append(msg, go, no);
@@ -646,9 +674,10 @@ function openAddAgent() {
     { k: 'name', label: '이름', ph: '예: 성능 리뷰어', max: 16 },
     { k: 'prog', label: 'AI 프로그램', opts: Object.keys(RUNTIMES).map(k => [k, k]) },
     { k: 'model', label: 'AI 모델', dep: 'prog', opts: v => (RUNTIMES[v.prog || 'Claude Code'] || RUNTIMES['Claude Code']).models.map(m => [m, m]) },
-  ], v => `.claude/agents/${(v.name || '…').replace(/\s+/g, '-')}.md\n---\nname: ${v.name || '…'}\nmodel: ${(v.model || '').toLowerCase()}\n---\n${ROLE_KO[v.role]} 역할 · ${v.prog}`, '추가', v => {
+    { k: 'room', label: '들어갈 방', dep: 'role', reset: true, opts: v => { const s = suggestRoom(v.role || 'reviewer'); return workRooms().sort((a, b) => (b.id === s) - (a.id === s)).map(r => [r.id, r.id === s ? `${r.name} (역할에 맞는 방)` : r.name]); } },
+  ], v => `.claude/agents/${(v.name || '…').replace(/\s+/g, '-')}.md\n---\nname: ${v.name || '…'}\nmodel: ${(v.model || '').toLowerCase()}\n---\n${ROLE_KO[v.role]} 역할 · ${v.prog}\n\n.claude/harness-team.json\n  ${v.name || '…'} → ${R(v.room)?.name || '…'}`, '추가', v => {
     if (!v.name) return '이름을 적어 주세요';
-    const home = { reviewer: 'review', operator: R('teamB') ? 'teamB' : 'teamA', advisor: 'advice' }[v.role]; if (!R(home)) return '들어갈 방이 없어요';
+    const home = v.room; if (!R(home)) return '들어갈 방이 없어요';
     addEmp({ id: 'a' + Date.now(), name: v.name, role: v.role, model: v.model, tool: v.prog, home, enter: true }); log(`🆕 ${v.name}을(를) 추가했어요 (${v.prog} · ${v.model})`); renderBuild();
   });
 }
