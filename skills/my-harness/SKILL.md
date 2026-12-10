@@ -23,8 +23,7 @@ description: "새 프로젝트를 시작하거나 기존 프로젝트에 내 하
    - 셸을 쓸 수 있고 환경 변수 `NOTION_TOKEN`이 있으면 **Notion API**로 읽는다. `GET https://api.notion.com/v1/blocks/<페이지 ID>/children?page_size=100`을 헤더 `Authorization: Bearer $NOTION_TOKEN`, `Notion-Version: 2022-06-28`로 부른다. `has_more`가 true면 `start_cursor`로 이어서 읽고, 표와 목록 등 자식이 있는 블록(`has_children`)은 그 블록 ID로 다시 읽는다. 토큰 값은 출력하거나 파일에 적지 않는다.
 2. 설정이 `file`이면 `path`의 파일을 읽는다.
 3. 설정이 없거나 위에서 읽지 못하면 로컬 파일을 읽는다: 프로젝트 루트 `HARNESS.md` → `docs/HARNESS.md` → `~/.claude/HARNESS.md`. 설정한 노션을 못 읽어 여기로 왔다면 "노션을 못 읽어 로컬 사본(<버전>)으로 진행한다"고 알리고, 노션 연결 방법(아래)을 한 줄로 안내한다.
-4. Claude Docs 도구가 있고 하네스 원본 노트가 있으면 그 노트의 하네스 장을 읽는다.
-5. 그래도 없으면 묻는다: "플러그인의 `templates/HARNESS.md`(`${CLAUDE_PLUGIN_ROOT}/templates/HARNESS.md`)로 시작할까요, 내 노션을 연결할까요, HARNESS.md 파일을 지정할까요?" 답이 없으면 멈춘다. 기억이나 추측으로 하네스 내용을 채우지 않는다.
+4. 그래도 없으면 묻는다: "플러그인의 `templates/HARNESS.md`(`${CLAUDE_PLUGIN_ROOT}/templates/HARNESS.md`)로 시작할까요, 내 노션을 연결할까요, HARNESS.md 파일을 지정할까요?" 답이 없으면 멈춘다. 기억이나 추측으로 하네스 내용을 채우지 않는다.
 
 사용자가 고른 출처는 `.claude/harness-source.json`에 적는다. 템플릿으로 시작하면 `templates/HARNESS.md`를 프로젝트 루트에 `HARNESS.md`로 복사하고 `{ "type": "file", "path": "HARNESS.md" }`로 적는다.
 
@@ -55,8 +54,9 @@ description: "새 프로젝트를 시작하거나 기존 프로젝트에 내 하
 
 그다음 확인하고 설정한다.
 
-- 역할별 기본 모델(실행 Sonnet, 어드바이저 Opus, 리뷰어 Sonnet), rtk, 포니테일이 설정돼 있는지 확인하고, 없으면 설정한다.
+- 역할별 기본 모델(실행 Sonnet, 어드바이저 Opus, 리뷰어 Sonnet), rtk, 포니테일이 설정돼 있는지 확인한다. 없으면 설치 방법을 보여 주거나, 사용자가 괜찮다고 하면 건너뛴다(다른 사람은 없을 수 있다).
 - HARNESS.md의 공통 deny 목록과 고른 유형 블록의 추가 deny를 `.claude/settings.json`에 넣는다. 이미 파일이 있으면 기존 내용과 합치고, 무엇을 더했는지 보여 준다. 프로젝트에 맞게 더할 것(운영 DB 마이그레이션 명령 등)이 보이면 제안한다.
+- 커밋된 테스트 보호 훅: `${CLAUDE_PLUGIN_ROOT}/hooks/protect-committed-tests.mjs`(플러그인 경로 `hooks/protect-committed-tests.mjs`)를 프로젝트 `.claude/hooks/`로 복사하고, `PreToolUse` 훅(matcher `Edit|Write|MultiEdit|NotebookEdit`, command `node "$CLAUDE_PROJECT_DIR/.claude/hooks/protect-committed-tests.mjs"`)을 `.claude/settings.json`에 합친다. 무엇을 더했는지 사용자에게 보여 준다.
 - `Edit(.github/workflows/**)` deny가 들어가므로 CI 워크플로는 사용자가 직접 고친다고 알린다. `.github/CODEOWNERS`에 `.github/workflows/**`의 리뷰어를 사용자로 두자고 제안한다.
 - pnpm을 쓰면 설치 스크립트(postinstall 등)를 돌려도 되는 패키지만 `onlyBuiltDependencies`에 적는다.
 - **최소 버전 확인**: HARNESS.md "2. 도구 연결 규칙"에 적힌 최소 버전(Claude Code, Node.js 등)과 지금 설치된 버전을 비교하고, 낮으면 올리자고 먼저 말한다. Context7을 쓰면 그 버전도 확인한다.
