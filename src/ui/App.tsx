@@ -8,6 +8,7 @@ import type { WindowSpec } from './windows';
 import { BuildMenu, type Tab } from './BuildMenu';
 import { AddRoom, RemoveRooms, RoomWindow } from './RoomWindows';
 import { AddEmployee } from './StaffWindows';
+import { CustomToolWindow, FurnitureWindow, InstallWindow, ToolStateWindow } from './ToolWindows';
 import './app.css';
 
 export function App({ api }: { api: OfficeApi }) {
@@ -35,6 +36,10 @@ export function App({ api }: { api: OfficeApi }) {
         : openWindow?.kind === 'addRoom' ? <AddRoom {...ctx} />
         : openWindow?.kind === 'removeRooms' ? <RemoveRooms {...ctx} />
         : openWindow?.kind === 'addEmployee' ? <AddEmployee {...ctx} />
+        : openWindow?.kind === 'furniture' && win ? <FurnitureWindow {...ctx} placementId={openWindow.placementId} open={setOpenWindow} />
+        : openWindow?.kind === 'install' ? <InstallWindow {...ctx} toolId={openWindow.toolId} selectedRoom={selectedRoom} />
+        : openWindow?.kind === 'toolState' ? <ToolStateWindow {...ctx} toolId={openWindow.toolId} action={openWindow.action} />
+        : openWindow?.kind === 'customTool' ? <CustomToolWindow api={api} request={openWindow.request} onClose={close} />
         : win && <Window title={win.title} onClose={close}><p>준비 중</p></Window>}
     </>
   );
