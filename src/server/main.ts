@@ -53,6 +53,7 @@ async function main() {
     if (stopping) return;
     stopping = true;
     try {
+      await api.stopAllWork().catch(() => {}); // 멈추기가 실패해도 저장은 한다
       await api.flush();
       await server.close();
     } finally {

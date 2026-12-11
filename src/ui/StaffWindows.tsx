@@ -44,7 +44,7 @@ export function AddRuntime({ api, onClose }: { api: OfficeApi; onClose: () => vo
     { key: 'models', label: '모델', hint: '쉼표로 구분, 비워도 돼요' },
   ];
   return (
-    <FormWindow title="다른 AI 추가" fields={fields} okLabel="확인" onClose={onClose} warn="로그인과 API 키는 그 프로그램에서 직접 설정해요"
+    <FormWindow title="다른 AI 추가" fields={fields} okLabel="확인" onClose={onClose} warn="로그인과 API 키는 그 프로그램에서 직접 설정해요 · 대화 없이 그 프로그램의 기본 권한으로 돌아요"
       preview={v => [`${v.name || '(이름 없음)'} · ${v.cmd || '(명령 없음)'} · 진행 신호 ${v.signal}`, ...previewAddRuntime({ name: v.name || '(이름 없음)', argv: (v.cmd.trim() || '(명령 없음)').split(/\s+/), models: [], signal: v.signal as 'json' | 'text', limitTools: false })]}
       onOk={async v => { const p = await api.requestAddRuntime({ name: v.name, cmd: v.cmd, signal: v.signal as 'json' | 'text', models: v.models }); await api.approve(p.approvalId); onClose(); }} />
   );
@@ -66,7 +66,7 @@ export function EmployeeWindow({ api, state, employeeId, open, onClose }: { api:
   };
   return (
     <Window title={`${e.name} · ${ROLE_KO[e.role]}`} onClose={onClose}>
-      <p>지금: {e.status}</p>
+      <p>지금: {e.status}{e.working && <> <button onClick={() => void run(api.stopWork(e.id))}>일 멈추기</button></>}</p>
       {canMove(e)
         ? <div className="field"><label htmlFor="emp-room">일하는 방</label>
           <select id="emp-room" value={e.home ?? ''} onChange={x => void run(api.moveEmployee(e.id, x.target.value))}>

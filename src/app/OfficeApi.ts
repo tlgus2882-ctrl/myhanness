@@ -49,4 +49,5 @@ export interface OfficeApi {
   requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>): Promise<Pending>;
   approve(approvalId: string): Promise<void>; // 모르는 id·재사용 id는 reject
   setDisplayLevel(level: 1 | 2 | 3): Promise<void>;
+  stopWork(employeeId: string): Promise<void>; // 일하지 않는 직원이면 아무 일도 없다
 }

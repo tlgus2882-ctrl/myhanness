@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "VITE_ADAPTER=remote vite build --outDir dist/web && vite build --ssr src/server/main.ts --outDir dist/server",
+    "build:plugin": "pnpm build && node scripts/pack-plugin.mjs",
     "office": "node dist/server/main.js",
     "test": "vitest run && node --test tests/*.test.mjs",
     "e2e": "playwright test",

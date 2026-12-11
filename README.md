@@ -37,6 +37,28 @@ pnpm office -- --project <폴더>     # 폴더를 안 쓰면 명령을 친 폴�
 
 마지막 줄에 나오는 `http://127.0.0.1:<포트>/?code=<코드>` 주소를 브라우저로 열어요. 코드는 한 번만 쓸 수 있고, 열리면 쿠키로 바뀌어요.
 
+### 설치해서 쓰기
+
+저장소 없이 플러그인만 설치해도 앱이 떠요. 빌드한 앱이 플러그인 안(`plugins/harness-office/app`)에 들어 있어요.
+
+```
+/plugin marketplace add tlgus2882-ctrl/myhanness
+/plugin install harness-office@myhanness
+```
+
+보고 싶은 프로젝트에서 `/harness-office:open`을 실행하면 앱이 뜨고 열 주소가 나와요. Claude 세션을 닫아도 서버는 남아요. 처음에는 node 실행을 허락하라고 물어요. 같은 순간에 `/harness-office:open`을 두 번 실행하면 서버가 둘 뜰 수 있어요.
+
+소스(`src/`, `index.html`, `vite.config.ts`, `package.json`, `plugins/harness-office/statusline.mjs`)를 고치면 `pnpm build:plugin` 뒤 `plugins/harness-office/app`도 함께 커밋해요. 빼먹으면 `pnpm test`가 알려 줘요.
+
+### 다른 AI 직원(Codex·Gemini)
+
+1. 직원 창에서 AI 프로그램을 Codex나 Gemini로 바꿔요.
+2. 코디네이터에게 "워커 1에게 맡겨"라고 해요. 코디네이터가 `assign_work` 도구(MCP 서버 `work`, 이름은 `mcp__plugin_harness-office_work__assign_work`)로 일을 맡겨요.
+3. 진행은 직원 상태와 콘솔에 보이고, 직원 창의 "일 멈추기"로 끊을 수 있어요.
+4. 결과는 받은 편지함으로 가서, 코디네이터에게는 다음에 말할 때 전해져요([ADR 0012](docs/adr/0012-other-ai-and-plugin.md)).
+
+Claude 직원에게는 쓰지 않아요(서브에이전트로 맡겨요). 손으로 돌려 보는 순서는 [docs/guides/other-ai-smoke.md](docs/guides/other-ai-smoke.md)에 있어요.
+
 ### 플러그인(신호)
 
 `plugins/harness-office/`가 실제 Claude Code의 신호(훅), 결재 MCP 도구, 상태줄을 앱에 이어 줘요. 개발 중에는 서버를 띄운 뒤 같은 프로젝트에서 이렇게 열어요.
@@ -151,8 +173,8 @@ tests/
 | 플러그인 마켓플레이스 (PR #18) | 완료, main에 머지 |
 | 사무실 화면 스파이크 4개 (플랜 04, [#10](https://github.com/tlgus2882-ctrl/myhanness/issues/10)) | 완료 (설계 변경 없음) |
 | 백엔드 1 (서버·실제 어댑터, 플랜 06) | 완료 |
-| 플랜 07 (신호) | 구현 끝, 손 스모크 대기 (`feat/signals`) |
-| **플랜 08 (다른 AI·플러그인)** | **다음 차례** |
+| 플랜 07 (신호) | 완료 (손 스모크 통과, [signals-smoke](docs/guides/signals-smoke.md)) |
+| **플랜 08 (다른 AI·플러그인)** | **구현 끝, 손 스모크 대기** (`feat/other-ai`) |
 
 ## 다음에 할 일
 
@@ -177,9 +199,8 @@ tests/
    - 목록 밖 CLI의 deny 규칙
    - 승인 실패 후 재시도
 5. **백엔드 다음 플랜** (백엔드 1은 완료)
-   - 플랜 07: 신호. 구현 끝. 남은 일은 `docs/guides/signals-smoke.md` 스모크를 돌려 결과 적기
-   - 플랜 08: 다른 AI·플러그인 (다음)
-   - 각각 `/writing-plans` → 이슈로 올리기 → 구현.
+   - 플랜 07: 신호. 완료.
+   - 플랜 08: 다른 AI·플러그인. 구현 끝. 남은 일은 `docs/guides/other-ai-smoke.md` 스모크를 돌려 결과 적기
 6. **개선 이슈 (프로토타입 2차 리뷰에서 나온 것)**
    - P1: [#12](https://github.com/tlgus2882-ctrl/myhanness/issues/12) 입력 검사, [#14](https://github.com/tlgus2882-ctrl/myhanness/issues/14) 접근성, [#15](https://github.com/tlgus2882-ctrl/myhanness/issues/15) 설계 누락 2개
    - P2: [#16](https://github.com/tlgus2882-ctrl/myhanness/issues/16) 외형(디자이너 리뷰 때), [#17](https://github.com/tlgus2882-ctrl/myhanness/issues/17) 작은 개선·테스트 빈자리

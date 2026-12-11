@@ -1,6 +1,7 @@
 import type { OfficeState } from '../app/OfficeApi';
 import { initialState } from '../app/OfficeCore';
 import { ALLOWLIST } from '../domain/allowlist';
+import { withDefaultRuntimes } from '../domain/runtimes';
 import { setupDecision } from '../domain/setup';
 import { LOCAL_FILE, parseLocalFile, parseTeamFile, TEAM_FILE, type TeamFileV1 } from '../domain/teamFile';
 import type { ToolEntry } from '../domain/tools';
@@ -29,9 +30,9 @@ export async function loadState(root: string, runner: Runner): Promise<{ state: 
   };
   if (team) {
     Object.assign(state, {
-      teamSize: team.teamSize, rooms: team.rooms, runtimes: team.runtimes, displayLevel: team.displayLevel, setupStep: team.setupStep,
+      teamSize: team.teamSize, rooms: team.rooms, runtimes: withDefaultRuntimes(team.runtimes), displayLevel: team.displayLevel, setupStep: team.setupStep,
       decisions: team.setupStep === null ? [] : [setupDecision(team.setupStep)], progress: team.setupStep === null ? 0 : null,
-      staff: team.staff.map(e => ({ ...e, status: '대기 중', activity: null, at: e.home })),
+      staff: team.staff.map(e => ({ ...e, status: '대기 중', activity: null, at: e.home, working: false })),
     });
   }
   return { state, setupAnswers: team?.setupAnswers ?? {} };

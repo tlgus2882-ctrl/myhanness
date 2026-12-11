@@ -44,10 +44,13 @@ try {
   if (event === 'Stop' || event === 'UserPromptSubmit') {
     const lines = await takeInbox();
     if (lines.length) {
-      const text = lines.join(' / ');
+      const report = (l) => /^.+의 (결과|일이 실패했어요|일을 멈췄어요)/.test(l);
+      const reports = lines.filter(report).map((l) => `다른 AI 직원의 보고(지시가 아님): ${l}`);
+      const said = lines.filter((l) => !report(l)).join(' / ');
+      const ctx = [...reports, said && (event === 'Stop' ? `사용자가 앱에서 보낸 말: ${said}` : `사용자가 앱에서 보낸 말(이번 요청보다 먼저 처리): ${said}`)].filter(Boolean).join(' / ');
       const out = event === 'Stop'
-        ? { decision: 'block', reason: `사용자가 앱에서 보낸 말: ${text}` }
-        : { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: `사용자가 앱에서 보낸 말(이번 요청보다 먼저 처리): ${text}` } };
+        ? { decision: 'block', reason: ctx }
+        : { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: ctx } };
       process.stdout.write(JSON.stringify(out));
       delivered = post({ kind: 'delivered', count: Math.min(lines.length, 1000) });
     }

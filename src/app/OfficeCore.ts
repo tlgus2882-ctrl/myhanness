@@ -15,6 +15,7 @@ import { denyRules, parseInstall, toolState, uninstallArgv, type ToolEntry } fro
 import { STATUSLINE_PREVIEW } from '../domain/statusLine';
 import { isBinName } from '../domain/settingsLocal';
 import type { TeamFileV1 } from '../domain/teamFile';
+import { readWorkLine, workKind, workResult } from '../domain/work';
 
 const STAGES = ['ADR', '플랜', '프로토타입', 'MVP', '페르소나', '개선 루프'];
 const BUF = 200;
@@ -56,6 +57,7 @@ export class OfficeCore implements OfficeApi {
   private waiters = new Map<string, (r: WaitResult) => void>();
   private saving: Promise<void> | null = null;
   private dirty = false;
+  private jobs = new Map<string, { stop(): void; stopped: boolean; answer: string; error: string; name: string }>(); // 메모리에만 둔다
   private busy: string[] = []; // 일하는 세션. 메모리에만 둔다
   protected seq = 0;
 
@@ -214,13 +216,81 @@ export class OfficeCore implements OfficeApi {
   async answer(id: string, cardId: string) { return this.reply(id, d => answerDecision(d, cardId, 'app')); }
   async answerText(id: string, text: string) { return this.reply(id, d => answerText(d, text, 'app')); }
   async sendToCoordinator(text: string) { await this.deliverMessage(text); }
-  protected async deliverMessage(text: string) {
+  protected async deliverMessage(text: string, logText = `나: ${text}`) {
     const id = `msg-${crypto.randomUUID()}`;
-    this.set({ log: appendLog(this.state.log, { at: new Date().toTimeString().slice(0, 5), kind: '대화', text: `나: ${text}`, id, waiting: true }) });
+    this.set({ log: appendLog(this.state.log, { at: new Date().toTimeString().slice(0, 5), kind: '대화', text: logText, id, waiting: true }) });
     try { await this.effects.deliver(text, id); } catch (e) {
       this.set({ log: this.state.log.filter(x => x.id !== id) });
       throw e;
     }
+  }
+  /** 다른 AI 직원에게 일을 맡긴다. 서버 전용(MCP·/api/work). 결과는 받은 편지함으로 간다 */
+  assignWork(employeeId: string, task: string): string {
+    if (!this.effects.startWork) return '앱이 꺼져 있어요. 직접 하거나 서브에이전트로 맡겨 주세요.';
+    const rtOf = (e: Employee) => this.state.runtimes.find(r => r.name === e.tool);
+    const e = this.state.staff.find(x => x.id === employeeId);
+    const runtime = e && rtOf(e);
+    if (!e || !runtime) {
+      const ids = this.state.staff.filter(x => rtOf(x) && !rtOf(x)!.limitTools).map(x => x.id);
+      return `없는 직원이에요. 맡길 수 있는 직원: ${ids.join(', ') || '없음'}`;
+    }
+    if (runtime.limitTools) return `${e.name}: Claude 직원이에요. 서브에이전트로 맡겨 주세요.`;
+    if (e.working || this.jobs.has(e.id)) return `${e.name}: 지금 일하는 중이에요.`;
+    const hhmm = () => new Date().toTimeString().slice(0, 5);
+    const kind = workKind(runtime), key = `c:${e.id}`;
+    const patch = (p: Partial<Employee>) => this.set({ staff: this.state.staff.map(x => (x.id === e.id ? { ...x, ...p } : x)) }, false);
+    const job = { stop() {}, stopped: false, answer: '', error: '' as string, name: e.name };
+    this.jobs.set(e.id, job);
+    patch({ status: '일하는 중', activity: 'think', working: true });
+    this.append(key, `${hhmm()} 일 시작`);
+    const on = {
+      line: (raw: string) => {
+        try { // stdout 핸들러 안이라 던지면 안 된다. 못 읽은 줄은 버린다
+          const ev = readWorkLine(kind, raw, hhmm());
+          if (!ev) return;
+          if (ev.line) this.append(key, ev.line);
+          if (ev.status || ev.activity) patch({ ...(ev.status && { status: ev.status }), ...(ev.activity && { activity: ev.activity }) });
+          if (ev.answer !== undefined) job.answer = (kind === 'codex' ? ev.answer : job.answer + ev.answer).slice(-4000);
+          if (ev.error) job.error = ev.error;
+        } catch { /* 버린다 */ }
+      },
+      exit: (r: { code: number; error?: string }) => {
+        if (this.jobs.get(e.id) !== job) return;
+        this.jobs.delete(e.id);
+        const ok = !job.stopped && r.code === 0;
+        const reason = kind === 'gemini' && r.code === 173 ? '사용 한도에 걸렸어요' : job.error || r.error || `종료 코드 ${r.code}`;
+        const text = workResult(e.name, job.stopped ? { stopped: true } : ok ? { ok: true, answer: job.answer.trim() } : { ok: false, reason });
+        this.append(key, `${hhmm()} ${job.stopped ? '일 멈춤' : ok ? '일 끝' : '일 실패'}`);
+        patch({ status: '대기 중', activity: null, working: false });
+        this.deliverMessage(text, text).catch(err => this.note('도구', `${e.name}의 결과를 전하지 못했어요: ${(err as Error).message}`, false));
+      },
+    };
+    try { job.stop = this.effects.startWork({ employee: e, runtime, task }, on).stop; } catch (err) {
+      this.jobs.delete(e.id);
+      patch({ status: '대기 중', activity: null, working: false });
+      return `${e.name}: 시작하지 못했어요: ${(err as Error).message}`;
+    }
+    return `${e.name}에게 맡겼어요. 결과는 받은 편지함으로 전해져요.`;
+  }
+  async stopWork(employeeId: string) {
+    const job = this.jobs.get(employeeId);
+    if (!job || job.stopped) return;
+    job.stopped = true;
+    job.stop();
+  }
+  /** 앱이 꺼질 때: 돌던 일을 모두 멈추고 코디네이터에게 알린다. 서버 전용 */
+  async stopAllWork() {
+    const all = [...this.jobs.entries()];
+    for (const [id, job] of all) {
+      this.jobs.delete(id); // 뒤늦은 exit가 두 번째 문장을 만들지 않게
+      job.stopped = true;
+      job.stop();
+      this.set({ staff: this.state.staff.map(x => (x.id === id ? { ...x, status: '대기 중', activity: null, working: false } : x)) }, false);
+    }
+    await Promise.all(all.map(([, job]) => {
+      const t = workResult(job.name, { stopped: true }) + ' (앱이 꺼졌어요)';
+      return this.deliverMessage(t, t).catch(err => this.note('도구', `${job.name}의 멈춤을 전하지 못했어요: ${(err as Error).message}`, false));
+    }));
   }
   /** 훅·사용량·전달됨 신호. 저장하지 않는다 */
   signal(s: Signal) {
@@ -419,6 +489,7 @@ export class OfficeCore implements OfficeApi {
       async () => {
         const cur = removable(this.state.staff);
         if (ids.some(id => !cur.some(e => e.id === id))) throw new Error('이미 없는 직원이 있어요');
+        for (const id of ids) await this.stopWork(id);
         await this.commit(() => ({ staff: this.state.staff.filter(e => !ids.includes(e.id)) }), async () => {
           for (const e of cur.filter(x => ids.includes(x.id) && this.limits(x))) await this.effects.removeAgent(e);
         });
