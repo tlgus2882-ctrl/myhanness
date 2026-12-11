@@ -1,7 +1,7 @@
 import type { Effects } from './effects';
 import type { OfficeApi, OfficeState, Pending } from './OfficeApi';
 import { ALLOWLIST } from '../domain/allowlist';
-import { answerDecision, answerText, type Decision } from '../domain/decision';
+import { answerDecision, answerText, createDecision, timeOut, type Card, type Decision } from '../domain/decision';
 import { agentPath } from '../domain/agentFile';
 import { assertWritable, checkInstall } from '../domain/guard';
 import { applyHook, type Signal } from '../domain/signals';
@@ -25,6 +25,9 @@ const connectedMcp = (s: OfficeState) =>
 const limits = (e: Employee, s: OfficeState) => !!s.runtimes.find(r => r.name === e.tool)?.limitTools;
 const withTools = (staff: Employee[], s: OfficeState) => staff.map(e => ({ ...e, tools: limits(e, s) ? connectedMcp(s) : [] }));
 
+type AskInput = { question: string; cards: Card[]; risky: boolean; open?: boolean };
+type WaitResult = { answer: string } | { chat: true };
+export const CHAT_FALLBACK = '앱에서 답이 오지 않았어요. 채팅에서 사용자에게 직접 물어 주세요.';
 export function initialState(opts: { setupDone?: boolean; teamSize?: TeamSize; usageUnknown?: boolean } = {}): OfficeState {
   const done = !!opts.setupDone, size = opts.teamSize ?? 'small';
   const installed = ['github', 'notion', 'vercel'];
@@ -49,7 +52,8 @@ export class OfficeCore implements OfficeApi {
   private queue: Promise<unknown> = Promise.resolve(); // 승인은 한 번에 하나씩 적용한다
   private bufs = new Map<string, string[]>(); // 'c:<직원>' / 't:<도구>' → 줄
   private watchers = new Map<string, Set<(l: string[]) => void>>();
-  private saving: Promise<void> | null = null;
+  private waiters = new Map<string, (r: WaitResult) => void>();
+private saving: Promise<void> | null = null;
   private dirty = false;
   private busy: string[] = []; // 일하는 세션. 메모리에만 둔다
   protected seq = 0;
@@ -169,6 +173,14 @@ export class OfficeCore implements OfficeApi {
     const { decision, accepted } = run(d);
     if (!accepted) return { accepted };
     const rest = () => this.state.decisions.filter(x => x.id !== id);
+    if (d.source === 'claude') { // 저장하지 않는다(ADR 0011 #7)
+      const a = decision.answer!;
+      const w = this.waiters.get(id);
+      this.set({ decisions: rest() }, false);
+      if (w) w({ answer: a.text !== undefined ? `사용자가 직접 적은 답: ${a.text}` : `사용자가 고른 카드: ${d.cards.find(c => c.id === a.cardId)!.label} (id: ${a.cardId})` });
+      else await this.deliverMessage(`결재 "${d.question}"의 답: ${a.text ?? d.cards.find(c => c.id === a.cardId)!.label}`);
+      return { accepted };
+    }
     const i = SETUP.findIndex(s => `setup-${s.id}` === id);
     if (i < 0) { this.set({ decisions: rest() }); return { accepted }; }
     const a = decision.answer!;
@@ -177,6 +189,26 @@ export class OfficeCore implements OfficeApi {
     if (i + 1 < SETUP.length) this.set({ teamSize, decisions: [...rest(), setupDecision(i + 1)], setupStep: i + 1 });
     else await this.commit(() => ({ teamSize, decisions: rest(), setupStep: null, progress: 0, staff: this.withTools(createStaff(teamSize ?? 'small')) }));
     return { accepted };
+  }
+  askDecision(input: AskInput): string {
+    const id = `decision-${crypto.randomUUID()}`;
+    const d = createDecision({ ...input, id, source: 'claude' });
+    this.set({ decisions: [...this.state.decisions, d] }, false);
+    return id;
+  }
+  waitDecision(id: string, ms: number, abort?: AbortSignal): Promise<WaitResult> {
+    const d = this.state.decisions.find(x => x.id === id);
+    if (!d || d.movedToChat || this.waiters.has(id)) return Promise.resolve({ chat: true });
+    return new Promise(resolve => {
+      const done = (r: WaitResult) => { clearTimeout(timer); abort?.removeEventListener('abort', toChat); this.waiters.delete(id); resolve(r); };
+      const toChat = () => {
+        done({ chat: true });
+        this.set({ decisions: this.state.decisions.map(x => (x.id === id ? timeOut(x) : x)) }, false);
+      };
+      const timer = setTimeout(toChat, ms);
+      this.waiters.set(id, done);
+      if (abort?.aborted) toChat(); else abort?.addEventListener('abort', toChat);
+    });
   }
   async answer(id: string, cardId: string) { return this.reply(id, d => answerDecision(d, cardId, 'app')); }
   async answerText(id: string, text: string) { return this.reply(id, d => answerText(d, text, 'app')); }
