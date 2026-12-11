@@ -110,7 +110,9 @@ export class OfficeCore implements OfficeApi {
   /** 바깥 일(pre) → 직원 파일 맞추기 → 상태 바꾸기. 바깥 일이 실패하면 상태는 그대로다 */
   protected async commit(build: () => Partial<OfficeState>, pre?: () => Promise<void>) {
     await pre?.();
-    const patch = build(), next = { ...this.state, ...patch }, before = this.state;
+    // 먼저 만든 패치로 직원 파일만 비교하고, 상태에는 await 뒤의 최신 상태로 다시 만든 패치를 쓴다
+    // 앞선 바깥 일은 뒤 바깥 일이 실패해도 되돌리지 않는다
+    const next = { ...this.state, ...build() }, before = this.state;
     for (const e of next.staff) { // 코디네이터는 메인 세션이라 파일이 없다
       if (e.role === 'coordinator') continue;
       const old = before.staff.find(x => x.id === e.id);
@@ -118,7 +120,7 @@ export class OfficeCore implements OfficeApi {
         if (!old || old.model !== e.model || old.tool !== e.tool || old.tools.join() !== e.tools.join()) await this.effects.writeAgent(e, true);
       } else if (old && limits(old, before)) await this.effects.removeAgent(e);
     }
-    this.set(patch);
+    this.set(build());
   }
   /** 줄 버퍼(콘솔·도구 기록) */
   protected append(key: string, line: string) {
@@ -159,14 +161,14 @@ export class OfficeCore implements OfficeApi {
     if (!d) return { accepted: false }; // 이미 답해서 치워진 결재
     const { decision, accepted } = run(d);
     if (!accepted) return { accepted };
-    const rest = this.state.decisions.filter(x => x !== d);
+    const rest = () => this.state.decisions.filter(x => x.id !== id);
     const i = SETUP.findIndex(s => `setup-${s.id}` === id);
-    if (i < 0) { this.set({ decisions: rest }); return { accepted }; }
+    if (i < 0) { this.set({ decisions: rest() }); return { accepted }; }
     const a = decision.answer!;
     this.setupAnswers[SETUP[i].id] = { cardId: a.cardId, text: a.text };
     const teamSize = id === 'setup-team-size' ? (a.cardId ? (a.cardId as TeamSize) : teamSizeFromText(a.text ?? '')) : this.state.teamSize;
-    if (i + 1 < SETUP.length) this.set({ teamSize, decisions: [...rest, setupDecision(i + 1)], setupStep: i + 1 });
-    else await this.commit(() => ({ teamSize, decisions: rest, setupStep: null, progress: 0, staff: this.withTools(createStaff(teamSize ?? 'small')) }));
+    if (i + 1 < SETUP.length) this.set({ teamSize, decisions: [...rest(), setupDecision(i + 1)], setupStep: i + 1 });
+    else await this.commit(() => ({ teamSize, decisions: rest(), setupStep: null, progress: 0, staff: this.withTools(createStaff(teamSize ?? 'small')) }));
     return { accepted };
   }
   async answer(id: string, cardId: string) { return this.reply(id, d => answerDecision(d, cardId, 'app')); }
@@ -244,6 +246,8 @@ export class OfficeCore implements OfficeApi {
   async setToolBins(toolId: string, bins: string[]) {
     const tool = this.tool(toolId);
     if (!tool.custom || tool.install.via !== 'cli') throw new Error('직접 추가한 CLI만 이름을 적을 수 있어요');
+    if (!bins.length) throw new Error('명령 이름을 하나 이상 적어 주세요');
+    if (this.state.disconnected.includes(toolId)) throw new Error('연결을 끊은 도구는 이름을 바꿀 수 없어요. 먼저 다시 연결해 주세요');
     for (const b of bins) if (!isBinName(b)) throw new Error(`쓸 수 없는 명령 이름이에요: ${b}`);
     this.set({ tools: this.state.tools.map(t => (t.id === toolId ? { ...t, bins: [...bins] } : t)) });
   }
@@ -306,7 +310,7 @@ export class OfficeCore implements OfficeApi {
     if (!argv) throw new Error('지우는 방법을 알 수 없는 도구예요');
     return this.pending('도구', `${tool.name} 삭제`, [argv.join(' ')], async () => {
       if (!this.state.installed.includes(toolId)) throw new Error('설치된 도구가 아니에요');
-      const wasCut = this.state.disconnected.includes(toolId);
+      const rules = this.state.disconnected.includes(toolId) ? denyRules(tool) : []; // 지우기 전에 알아낸다
       await this.commit(() => {
         const s = this.state;
         return {
@@ -316,7 +320,7 @@ export class OfficeCore implements OfficeApi {
         };
       }, async () => {
         await this.effects.run(argv);
-        if (wasCut) await this.effects.setDeny([], denyRules(tool)); // 끊어 둔 규칙도 뺀다
+        if (rules.length) await this.effects.setDeny([], rules); // 끊어 둔 규칙도 뺀다
       });
     }, '프로그램을 컴퓨터에서 지워요');
   }
@@ -374,9 +378,9 @@ export class OfficeCore implements OfficeApi {
       const left = removeRooms(cur.rooms, ids, now, to); // 지금 상태로 다시 확인
       const fallback = workRooms(left)[0].id;
       await this.commit(() => ({
-        rooms: left, placements: cur.placements.filter(p => !ids.includes(p.room)),
-        tools: cur.tools.map(t => (ids.includes(t.home) ? { ...t, home: fallback } : t)),
-        staff: cur.staff.map(e => (e.home && ids.includes(e.home) ? { ...e, home: to[e.id], at: to[e.id], seat: undefined } : e)),
+        rooms: left, placements: this.state.placements.filter(p => !ids.includes(p.room)),
+        tools: this.state.tools.map(t => (ids.includes(t.home) ? { ...t, home: fallback } : t)),
+        staff: this.state.staff.map(e => (e.home && ids.includes(e.home) ? { ...e, home: to[e.id], at: to[e.id], seat: undefined } : e)),
       }));
     });
   }
