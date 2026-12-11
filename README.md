@@ -108,7 +108,7 @@ tests/
 | [docs/adr](docs/adr/README.md) | 결정 기록 0001–0009 (팀 규모, 사무실 평면도, 결재함, 배포, 구조, 경영 시뮬레이션 화면 …) |
 | [docs/superpowers/specs](docs/superpowers/specs) | 설계 문서 (하네스 오피스, 경영 시뮬레이션 화면) |
 | [docs/superpowers/plans](docs/superpowers/plans) | 플랜 01–05 |
-| [docs/spikes](docs/spikes) | 스파이크 결과 (MCP 대기, Codex 신호, 훅 이벤트 …) |
+| [docs/spikes](docs/spikes) | 스파이크 결과 (MCP 대기, Codex 신호, 훅 이벤트, 사용 한도, 세션에 말 넣기 …) |
 | [docs/mockups](docs/mockups) | 시험판 HTML |
 
 ## 진행 상황
@@ -121,8 +121,8 @@ tests/
 | 경영 시뮬레이션 화면 설계 (ADR 0009) | 완료 |
 | 프로토타입 2차 (플랜 05, PR #9) | 완료, main에 머지 |
 | 플러그인 마켓플레이스 (PR #18) | 완료, main에 머지 |
-| **사무실 화면 스파이크 4개 (플랜 04, [#10](https://github.com/tlgus2882-ctrl/myhanness/issues/10))** | **다음 차례** |
-| 백엔드(실제 어댑터) 플랜 | 스파이크 결과를 보고 작성 |
+| 사무실 화면 스파이크 4개 (플랜 04, [#10](https://github.com/tlgus2882-ctrl/myhanness/issues/10)) | 완료 (설계 변경 없음) |
+| **백엔드(실제 어댑터) 플랜** | **다음 차례** |
 
 ## 다음에 할 일
 
@@ -134,14 +134,12 @@ tests/
 2. **플러그인 v1.3 쓰기**
    - Claude Code에서 `/plugin marketplace add tlgus2882-ctrl/myhanness`, `/plugin install my-harness@myhanness`.
    - 조직 카탈로그의 예전 my-harness가 겹치면 `/plugin`에서 끄기. 조직 카탈로그 자체는 Owner가 바꿔야 해요.
-3. **플랜 04 스파이크 실행 ([#10](https://github.com/tlgus2882-ctrl/myhanness/issues/10))**
-   - 플랜: `docs/superpowers/plans/2026-12-11-04-tycoon-spikes.md`
-   - 확인할 것 4가지:
-     - 다른 AI CLI의 비대화형 실행과 진행 출력 (Gemini CLI 등 하나 설치 필요)
-     - 5시간·주간 사용 한도를 어디서 읽을 수 있는지
-     - 앱에서 보낸 말을 실행 중인 메인 세션에 넣을 수 있는지
-     - 서브에이전트 `tools` 제한이 MCP에도 걸리는지
-   - 결과는 `docs/spikes/`에 "질문 / 한 일 / 관찰 / 결론 / 설계에 미치는 영향"으로 적고, 설계와 다르면 ADR 0009에 한 줄 더하기.
+3. **플랜 04 스파이크 결과 읽기 (완료, [#10](https://github.com/tlgus2882-ctrl/myhanness/issues/10))**
+   - `docs/spikes/04`~`07`. 요약:
+     - Gemini CLI는 `gemini -o stream-json -p`로 진행 이벤트가 실시간으로 나와요 (`signal: 'json'`).
+     - 5시간·주간 한도는 statusLine 입력의 `rate_limits`에서 읽어요.
+     - 앱의 말은 받은 편지함 + `Stop` 훅(작업 중) + `UserPromptSubmit` 훅(쉬는 중)으로 넣어요.
+     - 직원별 MCP 토글은 에이전트 `tools`에 `mcp__<서버>`를 넣고 빼는 것으로 돼요.
 4. **백엔드 플랜 쓰기 전에 정할 것 ([#13](https://github.com/tlgus2882-ctrl/myhanness/issues/13))**
    - 실제 어댑터의 미리보기 확인 단계
    - watch 계약
@@ -153,4 +151,4 @@ tests/
    - P1: [#12](https://github.com/tlgus2882-ctrl/myhanness/issues/12) 입력 검사, [#14](https://github.com/tlgus2882-ctrl/myhanness/issues/14) 접근성, [#15](https://github.com/tlgus2882-ctrl/myhanness/issues/15) 설계 누락 2개
    - P2: [#16](https://github.com/tlgus2882-ctrl/myhanness/issues/16) 외형(디자이너 리뷰 때), [#17](https://github.com/tlgus2882-ctrl/myhanness/issues/17) 작은 개선·테스트 빈자리
 
-Claude Code에서는 `/my-harness:my-harness`로 하네스를 불러온 뒤 "README의 다음에 할 일 3번부터 이어서"라고 하면 돼요.
+Claude Code에서는 `/my-harness:my-harness`로 하네스를 불러온 뒤 "README의 다음에 할 일 4번부터 이어서"라고 하면 돼요.
