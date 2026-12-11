@@ -1,5 +1,6 @@
 import type { OfficeState } from './OfficeApi';
 import type { TeamFileV1 } from '../domain/teamFile';
+import type { Runtime } from '../domain/runtimes';
 import type { Employee } from '../domain/team';
 import type { ToolEntry } from '../domain/tools';
 
@@ -12,6 +13,7 @@ export interface Effects {
   removeAgent(e: Employee): Promise<void>;
   save(state: OfficeState, setupAnswers: TeamFileV1['setupAnswers']): Promise<void>;
   setStatusLine?(on: boolean): Promise<void>; // settings.local.json의 statusLine. 없으면 이 환경에서는 못 건다
+  startWork?(job: { employee: Employee; runtime: Runtime; task: string }, on: { line(raw: string): void; exit(r: { code: number; error?: string }): void }): { stop(): void }; // 다른 AI를 띄운다. 없으면 이 환경에서는 못 한다
   deliver(text: string, id: string): Promise<void>; // 받은 편지함에 한 줄 더하기
   localIgnored(): Promise<boolean>; // settings.local.json이 gitignore 되어 있는가 (Mock은 true)
 }
