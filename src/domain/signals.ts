@@ -80,7 +80,8 @@ export function applyHook(staff: Employee[], busy: string[], s: Hook, now: strin
   const emp = s.agentType && s.agentType !== 'coordinator' ? staff.find(e => e.id === s.agentType) : undefined;
   if (!emp) {
     const what = s.event === 'SubagentStart' ? '시작' : s.event === 'SubagentStop' ? '끝' : s.event === 'PreToolUse' ? label : '';
-    if (what) lines.push({ key: 'c:coordinator', line: `${now} ${s.agentType ?? '알 수 없는'} 서브에이전트: ${what}` });
+    // agent_type 없는 신호는 Claude 내부 작업이라 남기지 않는다(스모크에서 확인)
+    if (what && s.agentType) lines.push({ key: 'c:coordinator', line: `${now} ${s.agentType} 서브에이전트: ${what}` });
     return { staff, busy, lines };
   }
   if (s.event === 'SubagentStart') return { staff: set(emp.id, { status: '일하는 중', activity: 'think' }), busy, lines };
