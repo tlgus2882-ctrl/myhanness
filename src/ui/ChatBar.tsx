@@ -21,7 +21,7 @@ export function ChatBar({ api, state, open }: { api: OfficeApi; state: OfficeSta
         onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) send(); }} />
       <button disabled={busy} onClick={send}>보내기</button>
       {err && <span role="alert" className="note">코디네이터에게 전하지 못했어요</span>}
-      {idle && <span className="note">대표 세션이 지금 쉬고 있어요. 다음에 터미널에서 말을 걸면 이 말을 함께 전할게요.</span>}
+      {idle && state.staff.find(e => e.role === 'coordinator')?.status === '대기 중' && <span className="note">대표 세션이 지금 쉬고 있어요. 다음에 터미널에서 말을 걸면 이 말을 함께 전할게요.</span>}
       <span className="recent">{state.log.slice(-3).map((l, i) => <span key={i}>{l.text}{l.waiting !== undefined && <small> {l.waiting ? '대기 중' : '전달됨'}</small>}</span>)}</span>
       <button onClick={() => open({ kind: 'log' })}>기록 크게 보기</button>
     </div>
