@@ -53,6 +53,7 @@ async function main() {
     if (stopping) return;
     stopping = true;
     try {
+      await api.stopAllWork();
       await api.flush();
       await server.close();
     } finally {

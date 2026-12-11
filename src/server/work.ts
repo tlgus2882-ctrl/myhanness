@@ -30,7 +30,8 @@ export function startWorkProcess(root: string, job: WorkJob, on: WorkHandlers): 
       buf += d;
       const parts = buf.split('\n');
       buf = parts.pop()!;
-      for (const p of parts) on.line(p);
+      for (const p of parts) on.line(p.replace(/\r$/, ''));
+      if (buf.length > 65536) { on.line(buf); buf = ''; } // 줄바꿈 없는 폭주 출력
     });
     c.stderr!.setEncoding('utf8').on('data', (d: string) => { err = (err + d).slice(-2000); });
     c.on('error', e => finish({ code: -1, error: e.message }));

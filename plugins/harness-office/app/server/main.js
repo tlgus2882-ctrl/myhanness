@@ -950,6 +950,7 @@ function workKind(rt) {
 	return bin === "codex" ? "codex" : bin === "gemini" ? "gemini" : "other";
 }
 function workArgv(rt, model, prompt, root) {
+	if (prompt.startsWith("-")) prompt = ` ${prompt}`;
 	const m = model === DEFAULT_MODEL ? [] : ["-m", model];
 	const kind = workKind(rt);
 	if (kind === "codex") return [
@@ -1380,7 +1381,8 @@ var OfficeCore = class {
 			stop() {},
 			stopped: false,
 			answer: "",
-			error: ""
+			error: "",
+			name: e.name
 		};
 		this.jobs.set(e.id, job);
 		patch({
@@ -1407,7 +1409,7 @@ var OfficeCore = class {
 				if (this.jobs.get(e.id) !== job) return;
 				this.jobs.delete(e.id);
 				const ok = !job.stopped && r.code === 0;
-				const reason = job.error || r.error || (kind === "gemini" && r.code === 173 ? "사용 한도에 걸렸어요" : `종료 코드 ${r.code}`);
+				const reason = kind === "gemini" && r.code === 173 ? "사용 한도에 걸렸어요" : job.error || r.error || `종료 코드 ${r.code}`;
 				const text = workResult(e.name, job.stopped ? { stopped: true } : ok ? {
 					ok: true,
 					answer: job.answer.trim()
@@ -1446,6 +1448,25 @@ var OfficeCore = class {
 		if (!job || job.stopped) return;
 		job.stopped = true;
 		job.stop();
+	}
+	/** 앱이 꺼질 때: 돌던 일을 모두 멈추고 코디네이터에게 알린다. 서버 전용 */
+	async stopAllWork() {
+		const all = [...this.jobs.entries()];
+		for (const [id, job] of all) {
+			this.jobs.delete(id);
+			job.stopped = true;
+			job.stop();
+			this.set({ staff: this.state.staff.map((x) => x.id === id ? {
+				...x,
+				status: "대기 중",
+				activity: null,
+				working: false
+			} : x) }, false);
+		}
+		await Promise.all(all.map(([, job]) => {
+			const t = workResult(job.name, { stopped: true }) + " (앱이 꺼졌어요)";
+			return this.deliverMessage(t, t).catch((err) => this.note("도구", `${job.name}의 멈춤을 전하지 못했어요: ${err.message}`, false));
+		}));
 	}
 	/** 훅·사용량·전달됨 신호. 저장하지 않는다 */
 	signal(s) {
@@ -1716,6 +1737,7 @@ var OfficeCore = class {
 		return this.pending("직원", `${gone.map((e) => e.name).join(", ")} 내보내기`, gone.flatMap((e) => [`${agentPath(e)} 삭제`, `harness-team.json: ${e.name} 항목 삭제`]), async () => {
 			const cur = removable(this.state.staff);
 			if (ids.some((id) => !cur.some((e) => e.id === id))) throw new Error("이미 없는 직원이 있어요");
+			for (const id of ids) await this.stopWork(id);
 			await this.commit(() => ({ staff: this.state.staff.filter((e) => !ids.includes(e.id)) }), async () => {
 				for (const e of cur.filter((x) => ids.includes(x.id) && this.limits(x))) await this.effects.removeAgent(e);
 			});
@@ -2095,7 +2117,7 @@ async function startPreferring(opts, port) {
 var TEAM_FILE = ".claude/harness-team.json";
 var LOCAL_FILE = ".claude/harness-office/local.json";
 function toFiles(state, setupAnswers) {
-	const staff = state.staff.map(({ activity: _a, status: _s, at: _at, leaving: _l, ...e }) => ({
+	const staff = state.staff.map(({ activity: _a, status: _s, at: _at, leaving: _l, working: _w, ...e }) => ({
 		...e,
 		at: e.home
 	}));
@@ -2254,7 +2276,11 @@ function startWorkProcess(root, job, on) {
 			buf += d;
 			const parts = buf.split("\n");
 			buf = parts.pop();
-			for (const p of parts) on.line(p);
+			for (const p of parts) on.line(p.replace(/\r$/, ""));
+			if (buf.length > 65536) {
+				on.line(buf);
+				buf = "";
+			}
 		});
 		c.stderr.setEncoding("utf8").on("data", (d) => {
 			err = (err + d).slice(-2e3);
@@ -2473,6 +2499,7 @@ async function main() {
 		if (stopping) return;
 		stopping = true;
 		try {
+			await api.stopAllWork();
 			await api.flush();
 			await server.close();
 		} finally {

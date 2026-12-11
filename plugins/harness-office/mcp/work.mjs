@@ -33,7 +33,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   if (m === null || typeof m !== 'object' || Array.isArray(m)) return;
   if (m.id === undefined || !m.method) return; // 알림·응답
   if (m.method === 'ping') return send({ id: m.id, result: {} });
-  if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'harness-office-work', version: '0.2.0' } } });
+  if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'harness-office-work', version: '0.1.0' } } });
   else if (m.method === 'tools/list') send({ id: m.id, result: { tools: [TOOL] } });
   else if (m.method === 'tools/call' && m.params?.name === 'assign_work') send({ id: m.id, result: await assign(m.params.arguments) });
   else send({ id: m.id, error: { code: -32601, message: 'Method not found' } });

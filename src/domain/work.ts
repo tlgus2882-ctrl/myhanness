@@ -13,6 +13,7 @@ export function workKind(rt: Runtime): WorkKind {
 }
 
 export function workArgv(rt: Runtime, model: string, prompt: string, root: string): string[] {
+  if (prompt.startsWith('-')) prompt = ` ${prompt}`; // CLI가 옵션으로 읽지 않게
   const m = model === DEFAULT_MODEL ? [] : ['-m', model];
   const kind = workKind(rt);
   if (kind === 'codex') return [...rt.argv, '--json', '--skip-git-repo-check', '-s', 'workspace-write', '-C', root, ...m, prompt];

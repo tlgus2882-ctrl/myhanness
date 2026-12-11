@@ -22,13 +22,17 @@ async function tryExisting() {
   } catch { return null; }
 }
 
-let url = await tryExisting();
+let url = await tryExisting(), child;
 if (!url) {
-  spawn(process.execPath, [main, '--project', root], { detached: true, stdio: 'ignore' }).unref();
+  child = spawn(process.execPath, [main, '--project', root], { detached: true, stdio: 'ignore' });
+  child.unref();
   for (let t = Date.now(); !url && Date.now() - t < 10000;) {
     await new Promise(r => setTimeout(r, 200));
     url = await tryExisting();
   }
 }
-if (!url) fail('앱을 띄우지 못했어요');
+if (!url) {
+  if (child) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 이미 끝남 */ }
+  fail('앱을 띄우지 못했어요');
+}
 console.log(url);

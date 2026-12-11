@@ -15,7 +15,7 @@ export interface TeamFileV1 {
 export interface LocalFileV1 { version: 1; installed: string[]; disconnected: string[] }
 
 export function toFiles(state: OfficeState, setupAnswers: TeamFileV1['setupAnswers']): { team: TeamFileV1; local: LocalFileV1 } {
-  const staff = state.staff.map(({ activity: _a, status: _s, at: _at, leaving: _l, ...e }) => ({ ...e, at: e.home }) as Employee) // activity·status는 저장하지 않아 읽을 때 채운다;
+  const staff = state.staff.map(({ activity: _a, status: _s, at: _at, leaving: _l, working: _w, ...e }) => ({ ...e, at: e.home }) as Employee) // activity·status는 저장하지 않아 읽을 때 채운다;
   return {
     team: {
       version: 1, teamSize: state.teamSize, setupStep: state.setupStep, setupAnswers, rooms: state.rooms, staff,

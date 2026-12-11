@@ -46,15 +46,15 @@ pnpm office -- --project <폴더>     # 폴더를 안 쓰면 명령을 친 폴�
 /plugin install harness-office@myhanness
 ```
 
-보고 싶은 프로젝트에서 `/harness-office:open`을 실행하면 앱이 뜨고 열 주소가 나와요. Claude 세션을 닫아도 서버는 남아요. 처음에는 node 실행을 허락하라고 물어요.
+보고 싶은 프로젝트에서 `/harness-office:open`을 실행하면 앱이 뜨고 열 주소가 나와요. Claude 세션을 닫아도 서버는 남아요. 처음에는 node 실행을 허락하라고 물어요. 같은 순간에 `/harness-office:open`을 두 번 실행하면 서버가 둘 뜰 수 있어요.
 
-소스(`src/`, `index.html`, `vite.config.ts`, `package.json`)를 고치면 `pnpm build:plugin` 뒤 `plugins/harness-office/app`도 함께 커밋해요. 빼먹으면 `pnpm test`가 알려 줘요.
+소스(`src/`, `index.html`, `vite.config.ts`, `package.json`, `plugins/harness-office/statusline.mjs`)를 고치면 `pnpm build:plugin` 뒤 `plugins/harness-office/app`도 함께 커밋해요. 빼먹으면 `pnpm test`가 알려 줘요.
 
 ### 다른 AI 직원(Codex·Gemini)
 
 1. 직원 창에서 AI 프로그램을 Codex나 Gemini로 바꿔요.
 2. 코디네이터에게 "워커 1에게 맡겨"라고 해요. 코디네이터가 `assign_work` 도구(MCP 서버 `work`, 이름은 `mcp__plugin_harness-office_work__assign_work`)로 일을 맡겨요.
-3. 진행은 직원 상태와 콘솔에 보이고, 콘솔의 "멈추기"로 끊을 수 있어요.
+3. 진행은 직원 상태와 콘솔에 보이고, 직원 창의 "일 멈추기"로 끊을 수 있어요.
 4. 결과는 받은 편지함으로 가서, 코디네이터에게는 다음에 말할 때 전해져요([ADR 0012](docs/adr/0012-other-ai-and-plugin.md)).
 
 Claude 직원에게는 쓰지 않아요(서브에이전트로 맡겨요). 손으로 돌려 보는 순서는 [docs/guides/other-ai-smoke.md](docs/guides/other-ai-smoke.md)에 있어요.

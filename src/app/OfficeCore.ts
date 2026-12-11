@@ -57,7 +57,7 @@ export class OfficeCore implements OfficeApi {
   private waiters = new Map<string, (r: WaitResult) => void>();
   private saving: Promise<void> | null = null;
   private dirty = false;
-  private jobs = new Map<string, { stop(): void; stopped: boolean; answer: string; error: string }>(); // 메모리에만 둔다
+  private jobs = new Map<string, { stop(): void; stopped: boolean; answer: string; error: string; name: string }>(); // 메모리에만 둔다
   private busy: string[] = []; // 일하는 세션. 메모리에만 둔다
   protected seq = 0;
 
@@ -239,7 +239,7 @@ export class OfficeCore implements OfficeApi {
     const hhmm = () => new Date().toTimeString().slice(0, 5);
     const kind = workKind(runtime), key = `c:${e.id}`;
     const patch = (p: Partial<Employee>) => this.set({ staff: this.state.staff.map(x => (x.id === e.id ? { ...x, ...p } : x)) }, false);
-    const job = { stop() {}, stopped: false, answer: '', error: '' as string };
+    const job = { stop() {}, stopped: false, answer: '', error: '' as string, name: e.name };
     this.jobs.set(e.id, job);
     patch({ status: '일하는 중', activity: 'think', working: true });
     this.append(key, `${hhmm()} 일 시작`);
@@ -258,7 +258,7 @@ export class OfficeCore implements OfficeApi {
         if (this.jobs.get(e.id) !== job) return;
         this.jobs.delete(e.id);
         const ok = !job.stopped && r.code === 0;
-        const reason = job.error || r.error || (kind === 'gemini' && r.code === 173 ? '사용 한도에 걸렸어요' : `종료 코드 ${r.code}`);
+        const reason = kind === 'gemini' && r.code === 173 ? '사용 한도에 걸렸어요' : job.error || r.error || `종료 코드 ${r.code}`;
         const text = workResult(e.name, job.stopped ? { stopped: true } : ok ? { ok: true, answer: job.answer.trim() } : { ok: false, reason });
         this.append(key, `${hhmm()} ${job.stopped ? '일 멈춤' : ok ? '일 끝' : '일 실패'}`);
         patch({ status: '대기 중', activity: null, working: false });
@@ -277,6 +277,20 @@ export class OfficeCore implements OfficeApi {
     if (!job || job.stopped) return;
     job.stopped = true;
     job.stop();
+  }
+  /** 앱이 꺼질 때: 돌던 일을 모두 멈추고 코디네이터에게 알린다. 서버 전용 */
+  async stopAllWork() {
+    const all = [...this.jobs.entries()];
+    for (const [id, job] of all) {
+      this.jobs.delete(id); // 뒤늦은 exit가 두 번째 문장을 만들지 않게
+      job.stopped = true;
+      job.stop();
+      this.set({ staff: this.state.staff.map(x => (x.id === id ? { ...x, status: '대기 중', activity: null, working: false } : x)) }, false);
+    }
+    await Promise.all(all.map(([, job]) => {
+      const t = workResult(job.name, { stopped: true }) + ' (앱이 꺼졌어요)';
+      return this.deliverMessage(t, t).catch(err => this.note('도구', `${job.name}의 멈춤을 전하지 못했어요: ${(err as Error).message}`, false));
+    }));
   }
   /** 훅·사용량·전달됨 신호. 저장하지 않는다 */
   signal(s: Signal) {
@@ -475,6 +489,7 @@ export class OfficeCore implements OfficeApi {
       async () => {
         const cur = removable(this.state.staff);
         if (ids.some(id => !cur.some(e => e.id === id))) throw new Error('이미 없는 직원이 있어요');
+        for (const id of ids) await this.stopWork(id);
         await this.commit(() => ({ staff: this.state.staff.filter(e => !ids.includes(e.id)) }), async () => {
           for (const e of cur.filter(x => ids.includes(x.id) && this.limits(x))) await this.effects.removeAgent(e);
         });
