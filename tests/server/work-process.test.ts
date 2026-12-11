@@ -112,3 +112,23 @@ test('서버 프로세스가 끝나면 남은 일 그룹도 끝난다', async ()
   pids.push(pid);
   await until(() => !alive(pid), 2000);
 });
+
+test('argv가 비어도 exit -1과 오류를 한 번 알린다', async () => {
+  const r = run('lines', await tmp(), rt([]));
+  await until(() => r.exits.length > 0);
+  await new Promise(res => setTimeout(res, 100));
+  expect(r.exits).toHaveLength(1);
+  expect(r.exits[0].code).toBe(-1);
+  expect(r.exits[0].error).toBeTruthy();
+});
+
+test('spawn이 동기로 던져도(인자에 NUL) exit -1과 오류를 한 번 알린다', async () => {
+  process.env.FAKE_MODE = 'lines';
+  const exits: { code: number; error?: string }[] = [];
+  startWorkProcess(await tmp(), { employee: emp, runtime: rt(), task: 'a\0b' }, { line() {}, exit: r => exits.push(r) });
+  await until(() => exits.length > 0);
+  await new Promise(res => setTimeout(res, 100));
+  expect(exits).toHaveLength(1);
+  expect(exits[0].code).toBe(-1);
+  expect(exits[0].error).toBeTruthy();
+});

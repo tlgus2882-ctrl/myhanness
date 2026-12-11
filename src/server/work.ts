@@ -40,7 +40,7 @@ export function startWorkProcess(root: string, job: WorkJob, on: WorkHandlers): 
       finish(code === 0 ? { code } : { code: code ?? -1, ...(err.trim() ? { error: err.trim().split('\n').filter(l => l.trim()).at(-1)!.trim().slice(0, 200) } : {}) });
     });
   };
-  launch();
+  launch().catch(e => finish({ code: -1, error: String(e?.message ?? e).slice(0, 200) })); // spawn·argv 조립이 던져도 exit는 한 번 간다
 
   return {
     stop() {
@@ -48,7 +48,7 @@ export function startWorkProcess(root: string, job: WorkJob, on: WorkHandlers): 
       const pid = child?.pid;
       if (!pid || done) return;
       killGroup(pid, 'SIGTERM');
-      setTimeout(() => { if (groups.has(pid)) killGroup(pid, 'SIGKILL'); }, 2000).unref();
+      setTimeout(() => killGroup(pid, 'SIGKILL'), 2000).unref(); // 리더가 먼저 죽어도 SIGTERM을 무시하는 손주를 잡는다
     },
   };
 }
