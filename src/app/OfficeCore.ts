@@ -4,6 +4,7 @@ import { ALLOWLIST } from '../domain/allowlist';
 import { answerDecision, answerText, type Decision } from '../domain/decision';
 import { agentPath } from '../domain/agentFile';
 import { assertWritable, checkInstall } from '../domain/guard';
+import { applyHook, type Signal } from '../domain/signals';
 import { appendLog, type LogKind } from '../domain/meters';
 import { previewAddEmployee, previewAddRuntime, previewRemoveRooms } from '../domain/previews';
 import { addRoom, DEFAULT_ROOMS, removeRooms, resizeRoom, workRooms, type RoomId } from '../domain/rooms';
@@ -50,6 +51,7 @@ export class OfficeCore implements OfficeApi {
   private watchers = new Map<string, Set<(l: string[]) => void>>();
   private saving: Promise<void> | null = null;
   private dirty = false;
+  private busy: string[] = []; // 일하는 세션. 메모리에만 둔다
   protected seq = 0;
 
   constructor(state: OfficeState, protected effects: Effects, protected setupAnswers: Answers = {}) {
@@ -178,9 +180,22 @@ export class OfficeCore implements OfficeApi {
   }
   async answer(id: string, cardId: string) { return this.reply(id, d => answerDecision(d, cardId, 'app')); }
   async answerText(id: string, text: string) { return this.reply(id, d => answerText(d, text, 'app')); }
-  async sendToCoordinator(text: string) {
-    await this.effects.deliver(text);
-    this.note('대화', `나: ${text}`);
+  async sendToCoordinator(text: string) { await this.deliverMessage(text); }
+  protected async deliverMessage(text: string) {
+    const id = `msg-${crypto.randomUUID()}`;
+    await this.effects.deliver(text, id);
+    this.set({ log: appendLog(this.state.log, { at: new Date().toTimeString().slice(0, 5), kind: '대화', text: `나: ${text}`, id, waiting: true }) });
+  }
+  /** 훅·사용량·전달됨 신호. 저장하지 않는다 */
+  signal(s: Signal) {
+    if (s.kind === 'usage') this.set({ usage: { fiveHour: s.fiveHour, weekly: s.weekly, context: s.context } }, false);
+    else if (s.kind === 'delivered') this.set({ log: this.state.log.map(e => (e.id && s.ids.includes(e.id) ? { ...e, waiting: false } : e)) }, false);
+    else {
+      const r = applyHook(this.state.staff, this.busy, s, new Date().toTimeString().slice(0, 5));
+      this.busy = r.busy;
+      this.set({ staff: r.staff }, false);
+      r.lines.forEach(l => this.append(l.key, l.line));
+    }
   }
   watchConsole(id: string, fn: (l: string[]) => void) { return this.watch(`c:${id}`, fn); }
   watchToolLog(id: string, fn: (l: string[]) => void) { return this.watch(`t:${id}`, fn); }

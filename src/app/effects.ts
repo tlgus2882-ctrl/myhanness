@@ -11,6 +11,6 @@ export interface Effects {
   writeAgent(e: Employee, limitTools: boolean): Promise<void>;
   removeAgent(e: Employee): Promise<void>;
   save(state: OfficeState, setupAnswers: TeamFileV1['setupAnswers']): Promise<void>;
-  deliver(text: string): Promise<void>; // 받은 편지함에 한 줄 더하기
+  deliver(text: string, id: string): Promise<void>; // 받은 편지함에 한 줄 더하기
   localIgnored(): Promise<boolean>; // settings.local.json이 gitignore 되어 있는가 (Mock은 true)
 }

@@ -1,5 +1,5 @@
 export type LogKind = '결재' | '도구' | '직원' | '대화';
-export interface LogEntry { at: string; kind: LogKind; text: string }
+export interface LogEntry { at: string; kind: LogKind; text: string; id?: string; waiting?: boolean }
 
 export function meter(used: number | null): { left: number; tone: 'ok' | 'warn' | 'bad' } | null {
   if (used === null || !Number.isFinite(used)) return null;
