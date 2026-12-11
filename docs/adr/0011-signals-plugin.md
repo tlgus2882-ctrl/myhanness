@@ -1,6 +1,6 @@
 # 0011. 신호: 플러그인 훅·결재 MCP, statusLine은 앱이 승인 받고 건다
 
-- 상태: 제안 (2026-12-11)
+- 상태: 승인 (2026-12-11)
 - 출처: 플랜 07(신호) 준비, 스파이크 [01](../spikes/01-mcp-wait.md)·[03](../spikes/03-hooks.md)·[05](../spikes/05-usage.md)·[06](../spikes/06-deliver.md)·[08](../spikes/08-plugin-signals.md)
 
 ## 맥락
