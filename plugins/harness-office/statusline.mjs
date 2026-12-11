@@ -1,4 +1,4 @@
-// Claude Code statusLine: 사용량을 앱 서버로 보내고, 원래 상태줄(또는 기본 문구)을 출력한다. 항상 한 줄, 종료 코드 0.
+// Claude Code statusLine: 사용량을 앱 서버로 보내고, 원래 상태줄(또는 기본 문구)을 출력한다. 항상 비어 있지 않은 출력, 종료 코드 0.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -39,8 +39,8 @@ function runOriginal(cmd, stdin) {
   return new Promise((resolve) => {
     let out = '';
     const done = (v) => { clearTimeout(timer); resolve(v); };
-    const child = spawn(cmd, { shell: true, stdio: ['pipe', 'pipe', 'ignore'] });
-    const timer = setTimeout(() => { child.kill(); done(null); }, 2000);
+    const child = spawn(cmd, { shell: true, stdio: ['pipe', 'pipe', 'ignore'], detached: true });
+    const timer = setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 이미 끝남 */ } done(null); }, 2000);
     child.on('error', () => done(null));
     child.stdin.on('error', () => {});
     child.stdout.on('data', (d) => { out += d; });
@@ -58,7 +58,7 @@ async function main() {
   const cmd = originalCommand();
   const [, orig] = await Promise.allSettled([send(input), cmd ? runOriginal(cmd, raw) : null]);
   const text = typeof orig.value === 'string' ? orig.value.replace(/\n+$/, '') : '';
-  process.stdout.write((text || DEFAULT) + '\n');
+  await new Promise((r) => process.stdout.write((text || DEFAULT) + '\n', r));
 }
 
 main().catch(() => process.stdout.write(DEFAULT + '\n')).finally(() => process.exit(0));

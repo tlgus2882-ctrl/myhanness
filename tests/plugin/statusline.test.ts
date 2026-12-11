@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { execSync } from 'node:child_process';
+import { copyFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fakeServer, runScript, tmpProject } from './helpers';
@@ -22,7 +23,7 @@ async function setup(opts: { orig?: unknown; proj?: unknown; user?: unknown; ser
   const server = opts.server === false ? null : await fakeServer(p);
   if (server) closers.push(server.close);
   const run = (stdin = INPUT) => runScript(file, stdin, { HOME: home });
-  return { server, run, dir, p, home, mkdir };
+  return { server, run, dir, p, home };
 }
 const cmd = (command: string) => ({ type: 'command', command });
 
@@ -72,5 +73,14 @@ describe('statusline.mjs', () => {
   it('server.json이 없어도 0으로 끝난다', async () => {
     const r = await (await setup({ server: false, orig: cmd('echo orig') })).run('not json');
     expect(r.stdout).toBe('orig\n'); expect(r.code).toBe(0);
+  });
+  it('타임아웃되면 원래 명령의 자식 프로세스도 남기지 않는다', async () => {
+    const r = await (await setup({ orig: cmd('sleep 7.31; echo x') })).run();
+    expect(r.stdout).toBe('하네스 오피스\n'); expect(r.ms).toBeLessThan(2500);
+    await new Promise(res => setTimeout(res, 200));
+    expect(execSync('pgrep -f "sleep 7[.]31" || true').toString().trim()).toBe('');
+  });
+  it('여러 줄 출력을 그대로 낸다', async () => {
+    expect((await (await setup({ orig: cmd("printf 'a\\nb\\n'") })).run()).stdout).toBe('a\nb\n');
   });
 });
