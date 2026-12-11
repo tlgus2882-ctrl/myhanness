@@ -115,6 +115,7 @@ export class RemoteOfficeApi implements OfficeApi {
   unplace(placementId: string) { return this.call<void>('unplace', placementId); }
   requestInstall(toolId: string, roomId?: RoomId) { return this.call<Pending>('requestInstall', toolId, roomId); }
   requestCustomInstall(command: string) { return this.call<Pending>('requestCustomInstall', command); }
+  requestStatusLine(on: boolean) { return this.call<Pending>('requestStatusLine', on); }
   requestDisconnect(toolId: string) { return this.call<Pending>('requestDisconnect', toolId); }
   requestReconnect(toolId: string) { return this.call<Pending>('requestReconnect', toolId); }
   requestDelete(toolId: string) { return this.call<Pending>('requestDelete', toolId); }

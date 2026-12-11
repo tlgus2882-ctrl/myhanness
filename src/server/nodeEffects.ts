@@ -1,6 +1,8 @@
 import { basename } from 'node:path';
 import type { Effects } from '../app/effects';
 import { agentMarkdown, agentPath } from '../domain/agentFile';
+import script from '../../plugins/harness-office/statusline.mjs?raw';
+import { editStatusLine, STATUSLINE_SAVED, STATUSLINE_SCRIPT, statusLineCommand } from '../domain/statusLine';
 import { editDeny, isBinName } from '../domain/settingsLocal';
 import { LOCAL_FILE, TEAM_FILE, toFiles } from '../domain/teamFile';
 import type { ToolEntry } from '../domain/tools';
@@ -49,6 +51,14 @@ export function nodeEffects(root: string, runner: Runner): Effects {
     },
     async setDeny(add, remove) {
       await files.write(SETTINGS_LOCAL, editDeny(await files.read(SETTINGS_LOCAL), add, remove)); // 깨졌으면 여기서 reject, 쓰지 않는다
+    },
+    async setStatusLine(on) {
+      const saved = await files.read(STATUSLINE_SAVED).then(t => (t ? JSON.parse(t) : null), () => null).catch(() => null);
+      const r = editStatusLine(await files.read(SETTINGS_LOCAL), on, statusLineCommand(root), saved); // 깨졌으면 여기서 reject, 아무것도 쓰지 않는다
+      if (on) await files.write(STATUSLINE_SCRIPT, script); // 이미 걸려 있어도 스크립트는 최신으로
+      if (!r.changed) return;
+      await files.write(SETTINGS_LOCAL, r.text);
+      await files.write(STATUSLINE_SAVED, json(r.saved));
     },
     writeAgent: (e, limitTools) => files.write(agentPath(e), agentMarkdown(e, limitTools)),
     removeAgent: e => files.remove(agentPath(e)),

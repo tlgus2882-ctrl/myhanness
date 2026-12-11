@@ -8,7 +8,7 @@ type Opts = { teamSize?: TeamSize; usageUnknown?: boolean; failSend?: boolean; s
 const mockEffects = (ran: string[][]): Effects => ({
   run: async argv => { ran.push(argv); },
   detectBins: async tool => [tool.name],
-  setDeny: async () => {}, writeAgent: async () => {}, removeAgent: async () => {},
+  setDeny: async () => {}, setStatusLine: async () => {}, writeAgent: async () => {}, removeAgent: async () => {},
   save: async () => {}, deliver: async () => {}, localIgnored: async () => true,
 });
 

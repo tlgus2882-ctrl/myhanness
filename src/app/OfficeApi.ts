@@ -39,6 +39,7 @@ export interface OfficeApi {
   unplace(placementId: string): Promise<void>;
   requestInstall(toolId: string, roomId?: RoomId): Promise<Pending>; // context7 버전 확인 불가면 reject
   requestCustomInstall(command: string): Promise<Pending>; // parseInstall 실패·이름 중복이면 reject
+  requestStatusLine(on: boolean): Promise<Pending>; // 상태줄 걸기/끄기. 걸 수 없는 환경이면 reject
   requestDisconnect(toolId: string): Promise<Pending>; requestReconnect(toolId: string): Promise<Pending>;
   requestDelete(toolId: string): Promise<Pending>;
   setToolBins(toolId: string, bins: string[]): Promise<void>; // 직접 추가한 CLI의 실행 명령 이름. 아니면 reject

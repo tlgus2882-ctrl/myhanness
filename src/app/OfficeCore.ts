@@ -12,6 +12,7 @@ import { DEFAULT_RUNTIMES, validateRuntime } from '../domain/runtimes';
 import { SETUP, setupDecision, teamSizeFromText } from '../domain/setup';
 import { assignRole, canMove, createStaff, removable, suggestRoom, type Employee, type TeamSize } from '../domain/team';
 import { denyRules, parseInstall, toolState, uninstallArgv, type ToolEntry } from '../domain/tools';
+import { STATUSLINE_PREVIEW } from '../domain/statusLine';
 import { isBinName } from '../domain/settingsLocal';
 import type { TeamFileV1 } from '../domain/teamFile';
 
@@ -333,6 +334,10 @@ private saving: Promise<void> | null = null;
   }
   private denyPreview(tool: ToolEntry, op: '+=' | '-=') {
     return ['.claude/settings.local.json', ...denyRules(tool).map(r => `permissions.deny ${op} "${r}"`)]; // bins를 모르면 여기서 reject
+  }
+  async requestStatusLine(on: boolean) {
+    if (!this.effects.setStatusLine) throw new Error('이 환경에서는 상태줄을 걸 수 없어요');
+    return this.pending('도구', on ? '상태줄 걸기' : '상태줄 끄기', STATUSLINE_PREVIEW(on), () => this.effects.setStatusLine!(on));
   }
   async requestDisconnect(toolId: string) {
     const tool = this.tool(toolId), s = this.state;
