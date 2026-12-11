@@ -1,0 +1,16 @@
+import type { OfficeState } from './OfficeApi';
+import type { TeamFileV1 } from '../domain/teamFile';
+import type { Employee } from '../domain/team';
+import type { ToolEntry } from '../domain/tools';
+
+/** OfficeCore가 바깥(프로그램 실행·파일)에 일을 시키는 유일한 길 */
+export interface Effects {
+  run(argv: string[]): Promise<void>; // 실패하면 Error(이유)로 reject
+  detectBins(tool: ToolEntry): Promise<string[]>; // 못 알아내면 []
+  setDeny(add: string[], remove: string[]): Promise<void>; // settings.local.json
+  writeAgent(e: Employee, limitTools: boolean): Promise<void>;
+  removeAgent(e: Employee): Promise<void>;
+  save(state: OfficeState, setupAnswers: TeamFileV1['setupAnswers']): Promise<void>;
+  deliver(text: string): Promise<void>; // 받은 편지함에 한 줄 더하기
+  localIgnored(): Promise<boolean>; // settings.local.json이 gitignore 되어 있는가 (Mock은 true)
+}
