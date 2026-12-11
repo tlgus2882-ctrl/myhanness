@@ -28,7 +28,7 @@ function PendingView({ p }: { p: Pending }) {
 }
 
 /** 요청(request)을 열 때 한 번 보내고, 미리보기를 보여 준 뒤 확인하면 approve 한다. */
-function RequestWindow({ api, title, request, label, onClose }: { api: OfficeApi; title: string; request: () => Promise<Pending>; label: string; onClose: () => void }) {
+export function RequestWindow({ api, title, request, label, onClose }: { api: OfficeApi; title: string; request: () => Promise<Pending>; label: string; onClose: () => void }) {
   const [p, setP] = useState<Pending | null>(null);
   const [err, setErr] = useState('');
   const req = useRef(request); req.current = request;

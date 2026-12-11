@@ -1,5 +1,5 @@
 export type WindowSpec =
-  | { kind: 'inbox' } | { kind: 'log' }
+  | { kind: 'inbox' } | { kind: 'log' } | { kind: 'statusLine' }
   | { kind: 'room'; roomId: string }
   | { kind: 'employee'; employeeId: string }
   | { kind: 'furniture'; placementId: string }

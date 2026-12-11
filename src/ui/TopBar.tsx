@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import type { OfficeApi, OfficeState } from '../app/OfficeApi';
+import type { WindowSpec } from './windows';
 import { meter } from '../domain/meters';
 
 const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-function Meter({ icon, label, used }: { icon: string; label: string; used: number | null }) {
+function Meter({ icon, label, used, open }: { icon: string; label: string; used: number | null; open: () => void }) {
   const m = meter(used);
-  return <span className={`meter ${m?.tone ?? 'ok'}`} aria-label={label}>{m ? `${icon}${m.left}%` : '알 수 없음'}</span>;
+  return <span className={`meter ${m?.tone ?? 'ok'}`} aria-label={label}>{m ? `${icon}${m.left}%` : <button aria-label="상태줄 걸기 창 열기" onClick={open}>알 수 없음</button>}</span>;
 }
 
-interface Props { api: OfficeApi; state: OfficeState; zoom: number; setZoom: (z: number) => void; speed: number; setSpeed: (s: number) => void; onGuide: () => void }
+interface Props { api: OfficeApi; state: OfficeState; zoom: number; setZoom: (z: number) => void; speed: number; setSpeed: (s: number) => void; onGuide: () => void; open: (w: WindowSpec) => void }
 
-export function TopBar({ api, state, zoom, setZoom, speed, setSpeed, onGuide }: Props) {
+export function TopBar({ api, state, zoom, setZoom, speed, setSpeed, onGuide, open }: Props) {
   const [now, setNow] = useState(clock);
   useEffect(() => { const t = setInterval(() => setNow(clock()), 60_000); return () => clearInterval(t); }, []);
   const { usage } = state;
@@ -21,9 +22,9 @@ export function TopBar({ api, state, zoom, setZoom, speed, setSpeed, onGuide }: 
       <span className="group">
         {[1, 2, 4].map((s) => <button key={s} className={s === speed ? 'on' : ''} aria-pressed={s === speed} onClick={() => setSpeed(s)}>{s}x</button>)}
       </span>
-      <Meter icon="⚡" label="5시간 남은 양" used={usage.fiveHour} />
-      <Meter icon="🗓" label="주간 남은 양" used={usage.weekly} />
-      <Meter icon="🧠" label="컨텍스트 남은 양" used={usage.context} />
+      <Meter icon="⚡" label="5시간 남은 양" used={usage.fiveHour} open={() => open({ kind: 'statusLine' })} />
+      <Meter icon="🗓" label="주간 남은 양" used={usage.weekly} open={() => open({ kind: 'statusLine' })} />
+      <Meter icon="🧠" label="컨텍스트 남은 양" used={usage.context} open={() => open({ kind: 'statusLine' })} />
       <span className="stages">
         {state.stages.map((s) => <span key={s} className={s === state.stage ? 'now' : ''}>{s === state.stage && state.progress !== null ? `${s} ${state.progress}%` : s}</span>)}
       </span>

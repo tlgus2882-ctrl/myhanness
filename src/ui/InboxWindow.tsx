@@ -25,6 +25,7 @@ export function InboxWindow({ api, state, onClose, open }: Props) {
       {!d ? <p>결재할 것이 없어요</p> : (
         <div key={d.id}>
           <p><b>{d.question}</b></p>
+          {d.movedToChat && <p className="note">채팅에서 답하는 중이에요. 여기서 답하면 받은 편지함으로 보내요.</p>}
           {d.cards.map(c => (
             <button key={c.id} className="card" disabled={busy}
               onClick={() => run(() => api.answer(d.id, c.id), () => { if (d.toolRequest && c.label === '직접 추가 창 열기') open({ kind: 'customTool', request: d.toolRequest }); })}>
