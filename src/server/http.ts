@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import type { OfficeApi } from '../app/OfficeApi';
+import type { OfficeCore } from '../app/OfficeCore';
+import { parseSignal } from '../domain/signals';
 
 /** OfficeApi의 Promise 메서드 전부. subscribe·watch*는 SSE로 낸다. */
 const CALLABLE = new Set([
@@ -24,8 +26,17 @@ const same = (a: string, b: string) => {
   return x.length === y.length && timingSafeEqual(x, y); // 길이가 다르면 throw하므로 먼저 거른다
 };
 
-export async function startServer(opts: { api: OfficeApi; webRoot: string | null; token: string; port?: number }): Promise<ServerHandle> {
-  const { api, token } = opts;
+const str = (v: unknown, max: number) => typeof v === 'string' && v.length >= 1 && v.length <= max;
+const askShape = (b: any) => // 모양만 본다. 카드 수·중복 같은 규칙은 askDecision이 던진다
+  !!b && str(b.question, 500) && typeof b.risky === 'boolean' && (b.open === undefined || typeof b.open === 'boolean') && Array.isArray(b.cards) &&
+  b.cards.every((c: any) => !!c && typeof c.id === 'string' && typeof c.label === 'string' &&
+    (c.detail === undefined || typeof c.detail === 'string') && (c.recommended === undefined || typeof c.recommended === 'boolean'));
+
+export async function startServer(opts: {
+  api: OfficeApi; webRoot: string | null; token: string; port?: number;
+  core?: Pick<OfficeCore, 'signal' | 'askDecision' | 'waitDecision'>; decisionWaitMs?: number;
+}): Promise<ServerHandle> {
+  const { api, token, core } = opts;
   const root = opts.webRoot && resolve(opts.webRoot);
   const codes = new Map<string, number>();
   let port = 0;
@@ -130,6 +141,32 @@ export async function startServer(opts: { api: OfficeApi; webRoot: string | null
       if (method !== 'POST') return send(res, 405, '');
       if (!bearerOk(req)) return forbid(res);
       return json(res, 200, { code: issueCode() });
+    }
+    const wait = /^\/api\/decision\/([^/]+)\/wait$/.exec(pathname);
+    if (pathname === '/api/signal' || pathname === '/api/decision' || wait) { // 훅·MCP 전용. 브라우저(쿠키)가 위조하지 못하게 Bearer만
+      if (!bearerOk(req)) return forbid(res);
+      if (!core) return send(res, 404, '없는 주소예요.');
+      if (wait) {
+        if (method !== 'GET') return send(res, 405, '');
+        const ac = new AbortController();
+        res.on('close', () => ac.abort());
+        const r = await core.waitDecision(decodeURIComponent(wait[1]), opts.decisionWaitMs ?? 180_000, ac.signal);
+        return res.destroyed ? undefined : json(res, 200, r);
+      }
+      if (method !== 'POST') return send(res, 405, '');
+      const body = await readBody(req, res);
+      if (body === null) return;
+      let v: any;
+      try { v = JSON.parse(body); } catch { return send(res, 400, 'JSON이 아니에요.'); }
+      if (pathname === '/api/signal') {
+        const s = parseSignal(v);
+        if (!s) return send(res, 400, '신호 모양이 틀려요.');
+        core.signal(s);
+        return send(res, 204, '');
+      }
+      if (!askShape(v)) return send(res, 400, '결재 모양이 틀려요.');
+      try { return json(res, 200, { id: core.askDecision({ question: v.question, cards: v.cards, risky: v.risky, open: v.open }) }); }
+      catch (e) { return send(res, 400, e instanceof Error ? e.message : String(e)); }
     }
     if (!bearerOk(req) && !cookieOk(req)) return forbid(res, '터미널에 나온 주소로 다시 열어 주세요.');
 

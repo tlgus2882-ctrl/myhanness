@@ -40,3 +40,15 @@ export const fakeServer = async (project: string) => {
   await writeFile(join(project, '.claude', 'harness-office', 'server.json'), JSON.stringify({ port, token: 'tok', pid: process.pid }));
   return { hits, close: () => new Promise<void>((r) => srv.close(() => r())) };
 };
+
+/** 실제 서버 + OfficeCore(nodeEffects) + server.json. 훅 스크립트를 진짜 서버에 붙여 볼 때 쓴다 */
+export const realServer = async (project: string) => {
+  const { initialState, OfficeCore } = await import('../../src/app/OfficeCore');
+  const { startServer } = await import('../../src/server/http');
+  const { nodeEffects } = await import('../../src/server/nodeEffects');
+  const runner = { run: async () => ({ code: 0, stdout: '', stderr: '' }) };
+  const core = new OfficeCore(initialState({ setupDone: true }), nodeEffects(project, runner));
+  const s = await startServer({ api: core, core, webRoot: null, token: 'tok', decisionWaitMs: 200 });
+  await writeFile(join(project, '.claude', 'harness-office', 'server.json'), JSON.stringify({ port: s.port, token: 'tok', pid: process.pid }));
+  return { core, port: s.port, close: s.close };
+};

@@ -199,7 +199,7 @@ private saving: Promise<void> | null = null;
   }
   waitDecision(id: string, ms: number, abort?: AbortSignal): Promise<WaitResult> {
     const d = this.state.decisions.find(x => x.id === id);
-    if (!d || d.movedToChat || this.waiters.has(id)) return Promise.resolve({ chat: true });
+    if (!d || d.source !== 'claude' || d.movedToChat || this.waiters.has(id)) return Promise.resolve({ chat: true });
     return new Promise(resolve => {
       const done = (r: WaitResult) => { clearTimeout(timer); abort?.removeEventListener('abort', toChat); this.waiters.delete(id); resolve(r); };
       const toChat = () => {
