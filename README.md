@@ -32,7 +32,7 @@ Mock 대신 실제 파일(`.claude/harness-team.json` 등)을 읽고 쓰는 서�
 
 ```bash
 pnpm build
-pnpm office -- --project <폴더>     # 폴더를 안 쓰면 지금 폴더
+pnpm office -- --project <폴더>     # 폴더를 안 쓰면 명령을 친 폴더
 ```
 
 마지막 줄에 나오는 `http://127.0.0.1:<포트>/?code=<코드>` 주소를 브라우저로 열어요. 코드는 한 번만 쓸 수 있고, 열리면 쿠키로 바뀌어요.

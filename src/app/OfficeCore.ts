@@ -52,7 +52,11 @@ export class OfficeCore implements OfficeApi {
   private dirty = false;
   protected seq = 0;
 
-  constructor(state: OfficeState, protected effects: Effects, protected setupAnswers: Answers = {}) { this.state = state; }
+  constructor(state: OfficeState, protected effects: Effects, protected setupAnswers: Answers = {}) {
+    this.state = state;
+    // 저장된 직원·배치 id와 겹치지 않게 번호를 이어 간다
+    for (const { id } of [...state.staff, ...state.placements]) this.seq = Math.max(this.seq, Number(/-(\d+)$/.exec(id)?.[1] ?? 0));
+  }
 
   // ── 내부 도우미 ──
   /** 상태를 바꾸고 알리고 저장을 예약한다 */
@@ -62,13 +66,14 @@ export class OfficeCore implements OfficeApi {
     if (save) { this.dirty = true; this.saving ??= this.drain(); }
   }
   private async drain() {
-    while (this.dirty) {
-      this.dirty = false;
-      try { await this.effects.save(structuredClone(this.state), structuredClone(this.setupAnswers)); } catch (e) {
-        this.note('도구', `저장하지 못했어요: ${(e as Error).message}`, false); // 다시 저장하면 끝없이 돌 수 있어 예약하지 않는다
+    try {
+      while (this.dirty) {
+        this.dirty = false;
+        try { await this.effects.save(structuredClone(this.state), structuredClone(this.setupAnswers)); } catch (e) {
+          this.note('도구', `저장하지 못했어요: ${(e as Error).message}`, false); // 다시 저장하면 끝없이 돌 수 있어 예약하지 않는다
+        }
       }
-    }
-    this.saving = null;
+    } finally { this.saving = null; }
   }
   /** 예약된 저장이 끝날 때까지 기다린다 */
   async flush() { while (this.saving) await this.saving; }
@@ -103,7 +108,7 @@ export class OfficeCore implements OfficeApi {
   }
   protected fail(msg: string): never { throw new Error(msg); }
   protected pending(kind: LogKind, title: string, preview: string[], apply: () => Promise<void>, warn?: string): Pending {
-    const approvalId = `approval-${++this.seq}`;
+    const approvalId = `approval-${crypto.randomUUID()}`;
     this.approvals.set(approvalId, { kind, title, apply });
     return { approvalId, title, preview, warn };
   }
@@ -327,11 +332,13 @@ export class OfficeCore implements OfficeApi {
   }
   async requestAddEmployee(input: { role: Employee['role']; name: string; tool: string; model: string; room: RoomId }) {
     const name = input.name.trim();
+    if (!(['coordinator', 'operator', 'worker', 'advisor', 'reviewer'] as const).includes(input.role)) throw new Error('알 수 없는 역할이에요');
     if (!name) throw new Error('이름을 입력해 주세요');
     if (/[/\\\n\r;&|`$<>]|\.\./.test(name)) throw new Error('이름에 쓸 수 없는 글자가 있어요 (/ \\ .. ; & | ` $ < > 줄바꿈)');
     if (this.state.staff.some(e => e.name.toLowerCase() === name.toLowerCase())) throw new Error('이미 있는 이름이에요');
     const rt = this.state.runtimes.find(r => r.name === input.tool);
     if (!rt) throw new Error(`없는 AI 프로그램: ${input.tool}`);
+    if (!rt.models.includes(input.model)) throw new Error('쓸 수 없는 모델이에요');
     if (!workRooms(this.state.rooms).some(r => r.id === input.room)) throw new Error('배정할 수 없는 방이에요');
     const id = `${input.role}-${++this.seq}`;
     assertWritable(agentPath({ id } as Employee));

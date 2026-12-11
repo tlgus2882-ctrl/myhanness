@@ -9,7 +9,7 @@ import type { Runner } from './runner';
 
 const installedOn = async (tools: ToolEntry[], root: string, runner: Runner) => {
   const found = await Promise.all(tools.map(async t => {
-    const argv = t.install.via === 'mcp' ? ['claude', 'mcp', 'get', t.id] : ['which', t.install.argv.at(-1)!];
+    const argv = t.install.via === 'mcp' ? ['claude', 'mcp', 'get', t.id] : ['which', t.bins?.[0] ?? t.install.argv.at(-1)!];
     return (await runner.run(argv, { cwd: root })).code === 0 ? t.id : null;
   }));
   return found.filter((id): id is string => id !== null);

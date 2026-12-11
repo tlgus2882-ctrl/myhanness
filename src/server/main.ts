@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OfficeCore } from '../app/OfficeCore';
 import { ProjectFiles } from './files';
-import { startServer } from './http';
+import { startPreferring } from './listen';
 import { loadState } from './loadState';
 import { nodeEffects } from './nodeEffects';
 import { spawnRunner } from './runner';
@@ -23,26 +23,26 @@ async function existing(info: Info): Promise<string | null> {
   if (!info.pid || !info.port || !info.token || !alive(info.pid)) return null;
   const base = `http://127.0.0.1:${info.port}`, headers = { Authorization: `Bearer ${info.token}` };
   try {
-    if (!(await fetch(`${base}/api/health`, { headers })).ok) return null;
-    const { code } = await (await fetch(`${base}/api/code`, { method: 'POST', headers })).json() as { code: string };
+    if (!(await fetch(`${base}/api/health`, { headers, signal: AbortSignal.timeout(2000) })).ok) return null;
+    const { code } = await (await fetch(`${base}/api/code`, { method: 'POST', headers, signal: AbortSignal.timeout(2000) })).json() as { code: string };
     return `${base}/?code=${code}`;
   } catch { return null; }
 }
 
 async function main() {
   const i = process.argv.indexOf('--project');
-  const root = resolve(i > 0 ? process.argv[i + 1] ?? '.' : '.');
+  const root = resolve(i > 0 ? process.argv[i + 1] ?? '.' : process.env.INIT_CWD ?? '.'); // pnpm은 스크립트를 패키지 루트에서 돌린다
   const files = new ProjectFiles(root);
   const info = await readInfo(files);
 
   const url = await existing(info);
   if (url) { console.log(`이미 실행 중이에요: ${url}`); return; }
 
-  const token = info.token ?? randomBytes(32).toString('hex');
+  const token = (/^[0-9a-f]{64}$/.test(info.token ?? '') ? info.token! : randomBytes(32).toString('hex'));
   const { state, setupAnswers } = await loadState(root, spawnRunner);
   const api = new OfficeCore(state, nodeEffects(root, spawnRunner), setupAnswers);
   const web = resolve(dirname(fileURLToPath(import.meta.url)), '../web');
-  const server = await startServer({ api, webRoot: existsSync(web) ? web : null, token });
+  const server = await startPreferring({ api, webRoot: existsSync(web) ? web : null, token }, info.port);
 
   await files.write('.claude/harness-office/.gitignore', '*\n'); // 토큰이 저장소에 커밋되지 않게
   await files.write(SERVER_JSON, JSON.stringify({ port: server.port, token, pid: process.pid }), 0o600);
@@ -52,10 +52,13 @@ async function main() {
   const stop = async () => {
     if (stopping) return;
     stopping = true;
-    await api.flush();
-    await server.close();
-    await files.write(SERVER_JSON, JSON.stringify({ port: server.port, token }), 0o600); // pid만 지운다
-    process.exit(0);
+    try {
+      await api.flush();
+      await server.close();
+    } finally {
+      await files.write(SERVER_JSON, JSON.stringify({ port: server.port, token }), 0o600).catch(() => {}); // pid만 지운다
+      process.exit(0);
+    }
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);

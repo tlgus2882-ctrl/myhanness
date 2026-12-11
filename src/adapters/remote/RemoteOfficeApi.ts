@@ -10,6 +10,7 @@ export class RemoteOfficeApi implements OfficeApi {
   private base: string; private f: typeof fetch; private headers: Record<string, string>; private retryMs: number;
   private subs = new Set<(s: OfficeState) => void>();
   private stop: (() => void) | null = null;
+  private pushes = 0; // SSE로 받은 상태 수(늦게 온 getState가 더 새 상태를 덮지 않게)
   private last: OfficeState | null = null; // 마지막으로 본 상태(서버가 막을 때 안내 줄을 얹을 바탕)
 
   constructor(o: Opts = {}) {
@@ -70,7 +71,7 @@ export class RemoteOfficeApi implements OfficeApi {
     }
   }
 
-  private push(s: OfficeState) { this.last = s; for (const fn of [...this.subs]) fn(s); }
+  private push(s: OfficeState) { this.pushes++; this.last = s; for (const fn of [...this.subs]) fn(s); }
 
   async getState() { const s = await this.call<OfficeState>('getState'); this.last = s; return s; }
 
@@ -80,7 +81,7 @@ export class RemoteOfficeApi implements OfficeApi {
       this.getState().catch(() => {}); // 상태를 미리 알아 둔다(구독자에게는 보내지 않는다)
       this.stop = this.open('/api/events',
         (e, d) => { if (e === 'state') this.push(d as OfficeState); },
-        () => { this.getState().then(s => this.push(s), () => {}); }, // 끊긴 동안 놓친 변경을 채운다
+        () => { const n = this.pushes; this.call<OfficeState>('getState').then(s => { if (this.pushes === n) this.push(s); }, () => {}); }, // 끊긴 동안 놓친 변경을 채운다
         () => {
           if (!this.last) return;
           const at = new Date().toTimeString().slice(0, 5);
