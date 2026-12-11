@@ -26,7 +26,7 @@
 ## 결정
 
 1. **다른 AI 직원에게는 코디네이터가 도구로 일을 맡긴다** (사용자 선택).
-   - `harness-office` 플러그인의 MCP에 `assign_work(employee, task)` 도구를 더한다. 결재 도구와 같은 서버(`decision`)에 둔다(Claude 결정).
+   - `harness-office` 플러그인의 MCP에 `assign_work(employee, task)` 도구를 더한다. 같은 플러그인의 별도 MCP 서버(`work`)에 둔다. 결재 서버의 도구 목록은 커밋된 테스트가 고정한다(구현 중 Claude 결정).
    - 이 도구는 Claude가 아닌 직원에게만 쓴다(Claude 결정). Claude 직원은 지금처럼 서브에이전트로 일하고, 신호는 플랜 07의 훅으로 온다. Claude 직원을 넣으면 "서브에이전트로 맡겨 주세요"를 돌려준다.
    - `employee`는 직원 id다(에이전트 파일 이름과 같다). 모르는 id면 맡길 수 있는 직원 id 목록을 돌려준다(Claude 결정).
    - 앱이 꺼져 있으면 "앱이 꺼져 있어요. 직접 하거나 서브에이전트로 맡겨 주세요"를 돌려준다. 꺼짐은 결재 도구와 같은 방법(`server.json`과 pid 확인)으로 판단한다(Claude 결정).
@@ -76,7 +76,7 @@
    - 개발할 때의 `pnpm office`는 그대로 둔다.
 
 7. **마켓플레이스에 `harness-office`를 올린다.**
-   - `.claude-plugin/marketplace.json`에 `{ "name": "harness-office", "source": "./plugins/harness-office" }`를 더한다. 버전은 `plugin.json`과 맞춰 `0.2.0`으로 올린다.
+   - `.claude-plugin/marketplace.json`에 `{ "name": "harness-office", "source": "./plugins/harness-office" }`를 더한다. 버전은 `plugin.json`과 같은 `0.1.0`이다. `plugin.json` 버전은 커밋된 테스트가 고정해, 올리려면 그 테스트를 함께 고쳐야 한다(구현 중 Claude 결정).
    - 설치는 `/plugin install harness-office@myhanness`다. README에 적는다.
 
 ## 이유

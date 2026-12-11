@@ -4,8 +4,10 @@
 
 ## 준비
 
-1. 서버를 띄우고 브라우저로 열어요: `pnpm build && pnpm office -- --project <폴더>`
-2. 보고 싶은 프로젝트 폴더에서 `claude --plugin-dir <이 저장소 경로>/plugins/harness-office`를 열어요.
+1. 플러그인을 설치해요: `/plugin marketplace add tlgus2882-ctrl/myhanness`, `/plugin install harness-office@myhanness`
+2. 보고 싶은 프로젝트 폴더에서 `claude`를 열고 `/harness-office:open`으로 앱을 띄운 뒤, 나온 주소를 브라우저로 열어요.
+
+저장소에서 개발 중이면 예전처럼 `pnpm build && pnpm office -- --project <폴더>`와 `claude --plugin-dir <이 저장소 경로>/plugins/harness-office`를 써도 돼요.
 
 ## 순서
 
