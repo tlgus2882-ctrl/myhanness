@@ -37,6 +37,20 @@ pnpm office -- --project <폴더>     # 폴더를 안 쓰면 명령을 친 폴�
 
 마지막 줄에 나오는 `http://127.0.0.1:<포트>/?code=<코드>` 주소를 브라우저로 열어요. 코드는 한 번만 쓸 수 있고, 열리면 쿠키로 바뀌어요.
 
+### 플러그인(신호)
+
+`plugins/harness-office/`가 실제 Claude Code의 신호(훅), 결재 MCP 도구, 상태줄을 앱에 이어 줘요. 개발 중에는 서버를 띄운 뒤 같은 프로젝트에서 이렇게 열어요.
+
+```bash
+claude --plugin-dir <이 저장소 경로>/plugins/harness-office
+```
+
+보고 싶은 프로젝트 폴더에서 실행해요.
+
+- 상태줄은 앱에서 승인해야 걸려요. 마음대로 걸지 않아요.
+- 앱에서 보낸 말은 차례가 끝날 때 전해져요. 이때 터미널에 "Stop hook reported a problem"이 보이는 것은 정상이에요.
+- 손으로 돌려 보는 순서는 [docs/guides/signals-smoke.md](docs/guides/signals-smoke.md)에 있어요.
+
 ### 사무실 화면에서 할 수 있는 것
 
 - **시작 설정:** 결재함(📮)을 눌러 6가지 질문에 답하면 팀이 만들어져요. 카드를 고르거나 "직접 답하기"에 적어요.
@@ -137,7 +151,8 @@ tests/
 | 플러그인 마켓플레이스 (PR #18) | 완료, main에 머지 |
 | 사무실 화면 스파이크 4개 (플랜 04, [#10](https://github.com/tlgus2882-ctrl/myhanness/issues/10)) | 완료 (설계 변경 없음) |
 | 백엔드 1 (서버·실제 어댑터, 플랜 06) | 완료 |
-| **플랜 07(신호)·08(다른 AI·플러그인)** | **다음 차례** |
+| 플랜 07 (신호) | 구현 끝, 손 스모크 대기 (`feat/signals`) |
+| **플랜 08 (다른 AI·플러그인)** | **다음 차례** |
 
 ## 다음에 할 일
 
@@ -162,8 +177,8 @@ tests/
    - 목록 밖 CLI의 deny 규칙
    - 승인 실패 후 재시도
 5. **백엔드 다음 플랜** (백엔드 1은 완료)
-   - 플랜 07: 신호 (작업 중·대기 같은 상태를 실제로 받기)
-   - 플랜 08: 다른 AI·플러그인
+   - 플랜 07: 신호. 구현 끝. 남은 일은 `docs/guides/signals-smoke.md` 스모크를 돌려 결과 적기
+   - 플랜 08: 다른 AI·플러그인 (다음)
    - 각각 `/writing-plans` → 이슈로 올리기 → 구현.
 6. **개선 이슈 (프로토타입 2차 리뷰에서 나온 것)**
    - P1: [#12](https://github.com/tlgus2882-ctrl/myhanness/issues/12) 입력 검사, [#14](https://github.com/tlgus2882-ctrl/myhanness/issues/14) 접근성, [#15](https://github.com/tlgus2882-ctrl/myhanness/issues/15) 설계 누락 2개

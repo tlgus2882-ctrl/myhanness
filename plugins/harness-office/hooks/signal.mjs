@@ -1,0 +1,57 @@
+// Claude Code 훅: 이벤트를 앱 서버로 보내고, 앱에서 보낸 말(받은 편지함)을 Claude에게 전한다.
+// 절대 Claude를 막지 않는다: 어떤 일이 있어도 종료 코드 0, 표준 오류 출력 없음.
+import { readFileSync } from 'node:fs';
+import { readFile, rename, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+
+process.stdout.on('error', () => {});
+const KEYS = ['file_path', 'path', 'command', 'pattern', 'url', 'description'];
+const dir = join(process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), '.claude', 'harness-office');
+const str = (v) => (typeof v === 'string' && v ? v : undefined);
+
+async function post(body) {
+  let server;
+  try { server = JSON.parse(readFileSync(join(dir, 'server.json'), 'utf8')); } catch { return; }
+  await fetch(`http://127.0.0.1:${server.port}/api/signal`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${server.token}` },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(1000),
+  });
+}
+
+/** rename으로 가져간 쪽만 읽는다. 먼저 남은 inbox.reading, 없으면 inbox.txt */
+async function takeInbox() {
+  const mine = join(dir, `inbox.reading.${process.pid}`);
+  try { await rename(join(dir, 'inbox.reading'), mine); } catch {
+    try { await rename(join(dir, 'inbox.txt'), mine); } catch { return []; } // ENOENT: 전할 것이 없다
+  }
+  const lines = (await readFile(mine, 'utf8')).split(/\r?\n/).filter((l) => l.trim());
+  await rm(mine, { force: true });
+  return lines;
+}
+
+try {
+  const hook = JSON.parse(readFileSync(0, 'utf8'));
+  const event = hook.hook_event_name;
+  const input = {};
+  for (const k of KEYS) if (typeof hook.tool_input?.[k] === 'string') input[k] = hook.tool_input[k].slice(0, 200);
+  // JSON.stringify는 undefined 키를 뺀다
+  const sig = { kind: 'hook', event, session: hook.session_id, agentId: str(hook.agent_id), agentType: str(hook.agent_type), tool: str(hook.tool_name), input: Object.keys(input).length ? input : undefined };
+  const sent = post(sig).catch(() => {}); // 서버가 멎어도 전체가 약 1초로 끝나게 두 요청을 겹쳐 보낸다
+  let delivered;
+
+  if (event === 'Stop' || event === 'UserPromptSubmit') {
+    const lines = await takeInbox();
+    if (lines.length) {
+      const text = lines.join(' / ');
+      const out = event === 'Stop'
+        ? { decision: 'block', reason: `사용자가 앱에서 보낸 말: ${text}` }
+        : { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: `사용자가 앱에서 보낸 말(이번 요청보다 먼저 처리): ${text}` } };
+      process.stdout.write(JSON.stringify(out));
+      delivered = post({ kind: 'delivered', count: Math.min(lines.length, 1000) });
+    }
+  }
+  await Promise.allSettled([sent, delivered]);
+} catch { /* 훅은 Claude를 막지 않는다 */ }
+process.exitCode = 0;

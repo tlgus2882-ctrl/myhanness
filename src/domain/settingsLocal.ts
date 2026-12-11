@@ -1,6 +1,6 @@
 export const isBinName = (s: string) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(s);
 
-const BAD = 'settings.local.json을 읽을 수 없어 고치지 않았어요';
+export const BAD = 'settings.local.json을 읽을 수 없어 고치지 않았어요';
 
 export function editDeny(text: string | null, add: string[], remove: string[]): string {
   let root: Record<string, unknown> = {};

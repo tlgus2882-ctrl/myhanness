@@ -1,16 +1,18 @@
 import type { Effects } from './effects';
 import type { OfficeApi, OfficeState, Pending } from './OfficeApi';
 import { ALLOWLIST } from '../domain/allowlist';
-import { answerDecision, answerText, type Decision } from '../domain/decision';
+import { answerDecision, answerText, createDecision, timeOut, type Card, type Decision } from '../domain/decision';
 import { agentPath } from '../domain/agentFile';
 import { assertWritable, checkInstall } from '../domain/guard';
-import { appendLog, type LogKind } from '../domain/meters';
+import { applyHook, type Signal } from '../domain/signals';
+import { appendLog, type LogEntry, type LogKind } from '../domain/meters';
 import { previewAddEmployee, previewAddRuntime, previewRemoveRooms } from '../domain/previews';
 import { addRoom, DEFAULT_ROOMS, removeRooms, resizeRoom, workRooms, type RoomId } from '../domain/rooms';
 import { DEFAULT_RUNTIMES, validateRuntime } from '../domain/runtimes';
 import { SETUP, setupDecision, teamSizeFromText } from '../domain/setup';
 import { assignRole, canMove, createStaff, removable, suggestRoom, type Employee, type TeamSize } from '../domain/team';
 import { denyRules, parseInstall, toolState, uninstallArgv, type ToolEntry } from '../domain/tools';
+import { STATUSLINE_PREVIEW } from '../domain/statusLine';
 import { isBinName } from '../domain/settingsLocal';
 import type { TeamFileV1 } from '../domain/teamFile';
 
@@ -24,6 +26,9 @@ const connectedMcp = (s: OfficeState) =>
 const limits = (e: Employee, s: OfficeState) => !!s.runtimes.find(r => r.name === e.tool)?.limitTools;
 const withTools = (staff: Employee[], s: OfficeState) => staff.map(e => ({ ...e, tools: limits(e, s) ? connectedMcp(s) : [] }));
 
+type AskInput = { question: string; cards: Card[]; risky: boolean; open?: boolean };
+type WaitResult = { answer: string } | { chat: true };
+export const CHAT_FALLBACK = '앱에서 답이 오지 않았어요. 채팅에서 사용자에게 직접 물어 주세요.';
 export function initialState(opts: { setupDone?: boolean; teamSize?: TeamSize; usageUnknown?: boolean } = {}): OfficeState {
   const done = !!opts.setupDone, size = opts.teamSize ?? 'small';
   const installed = ['github', 'notion', 'vercel'];
@@ -48,8 +53,10 @@ export class OfficeCore implements OfficeApi {
   private queue: Promise<unknown> = Promise.resolve(); // 승인은 한 번에 하나씩 적용한다
   private bufs = new Map<string, string[]>(); // 'c:<직원>' / 't:<도구>' → 줄
   private watchers = new Map<string, Set<(l: string[]) => void>>();
+  private waiters = new Map<string, (r: WaitResult) => void>();
   private saving: Promise<void> | null = null;
   private dirty = false;
+  private busy: string[] = []; // 일하는 세션. 메모리에만 둔다
   protected seq = 0;
 
   constructor(state: OfficeState, protected effects: Effects, protected setupAnswers: Answers = {}) {
@@ -167,6 +174,14 @@ export class OfficeCore implements OfficeApi {
     const { decision, accepted } = run(d);
     if (!accepted) return { accepted };
     const rest = () => this.state.decisions.filter(x => x.id !== id);
+    if (d.source === 'claude') { // 저장하지 않는다(ADR 0011 #7)
+      const a = decision.answer!;
+      const w = this.waiters.get(id);
+      this.set({ decisions: rest() }, false);
+      if (w) w({ answer: a.text !== undefined ? `사용자가 직접 적은 답: ${a.text}` : `사용자가 고른 카드: ${d.cards.find(c => c.id === a.cardId)!.label} (id: ${a.cardId})` });
+      else await this.deliverMessage(`결재 "${d.question}"의 답: ${a.text ?? d.cards.find(c => c.id === a.cardId)!.label}`);
+      return { accepted };
+    }
     const i = SETUP.findIndex(s => `setup-${s.id}` === id);
     if (i < 0) { this.set({ decisions: rest() }); return { accepted }; }
     const a = decision.answer!;
@@ -176,11 +191,51 @@ export class OfficeCore implements OfficeApi {
     else await this.commit(() => ({ teamSize, decisions: rest(), setupStep: null, progress: 0, staff: this.withTools(createStaff(teamSize ?? 'small')) }));
     return { accepted };
   }
+  askDecision(input: AskInput): string {
+    const id = `decision-${crypto.randomUUID()}`;
+    const d = createDecision({ ...input, id, source: 'claude' });
+    this.set({ decisions: [...this.state.decisions, d] }, false);
+    return id;
+  }
+  waitDecision(id: string, ms: number, abort?: AbortSignal): Promise<WaitResult> {
+    const d = this.state.decisions.find(x => x.id === id);
+    if (!d || d.source !== 'claude' || d.movedToChat || this.waiters.has(id)) return Promise.resolve({ chat: true });
+    return new Promise(resolve => {
+      const done = (r: WaitResult) => { clearTimeout(timer); abort?.removeEventListener('abort', toChat); this.waiters.delete(id); resolve(r); };
+      const toChat = () => {
+        done({ chat: true });
+        this.set({ decisions: this.state.decisions.map(x => (x.id === id ? timeOut(x) : x)) }, false);
+      };
+      const timer = setTimeout(toChat, ms);
+      this.waiters.set(id, done);
+      if (abort?.aborted) toChat(); else abort?.addEventListener('abort', toChat);
+    });
+  }
   async answer(id: string, cardId: string) { return this.reply(id, d => answerDecision(d, cardId, 'app')); }
   async answerText(id: string, text: string) { return this.reply(id, d => answerText(d, text, 'app')); }
-  async sendToCoordinator(text: string) {
-    await this.effects.deliver(text);
-    this.note('대화', `나: ${text}`);
+  async sendToCoordinator(text: string) { await this.deliverMessage(text); }
+  protected async deliverMessage(text: string) {
+    const id = `msg-${crypto.randomUUID()}`;
+    this.set({ log: appendLog(this.state.log, { at: new Date().toTimeString().slice(0, 5), kind: '대화', text: `나: ${text}`, id, waiting: true }) });
+    try { await this.effects.deliver(text, id); } catch (e) {
+      this.set({ log: this.state.log.filter(x => x.id !== id) });
+      throw e;
+    }
+  }
+  /** 훅·사용량·전달됨 신호. 저장하지 않는다 */
+  signal(s: Signal) {
+    if (s.kind === 'usage') this.set({ usage: { fiveHour: s.fiveHour, weekly: s.weekly, context: s.context } }, false);
+    else if (s.kind === 'delivered') {
+      let left = 'count' in s ? s.count : 0; // count: 편지함 순서(FIFO)대로 가장 오래된 대기 중 말부터
+      const hit = (e: LogEntry) => ('ids' in s ? !!e.id && s.ids.includes(e.id) : e.waiting === true && left-- > 0);
+      this.set({ log: this.state.log.map(e => (hit(e) ? { ...e, waiting: false } : e)) }, false);
+    }
+    else {
+      const r = applyHook(this.state.staff, this.busy, s, new Date().toTimeString().slice(0, 5));
+      this.busy = r.busy;
+      this.set({ staff: r.staff }, false);
+      r.lines.forEach(l => this.append(l.key, l.line));
+    }
   }
   watchConsole(id: string, fn: (l: string[]) => void) { return this.watch(`c:${id}`, fn); }
   watchToolLog(id: string, fn: (l: string[]) => void) { return this.watch(`t:${id}`, fn); }
@@ -282,6 +337,10 @@ export class OfficeCore implements OfficeApi {
   }
   private denyPreview(tool: ToolEntry, op: '+=' | '-=') {
     return ['.claude/settings.local.json', ...denyRules(tool).map(r => `permissions.deny ${op} "${r}"`)]; // bins를 모르면 여기서 reject
+  }
+  async requestStatusLine(on: boolean) {
+    if (!this.effects.setStatusLine) throw new Error('이 환경에서는 상태줄을 걸 수 없어요');
+    return this.pending('도구', on ? '상태줄 걸기' : '상태줄 끄기', STATUSLINE_PREVIEW(on), () => this.effects.setStatusLine!(on));
   }
   async requestDisconnect(toolId: string) {
     const tool = this.tool(toolId), s = this.state;
