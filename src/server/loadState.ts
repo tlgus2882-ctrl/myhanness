@@ -3,7 +3,7 @@ import { initialState } from '../app/OfficeCore';
 import { ALLOWLIST } from '../domain/allowlist';
 import { withDefaultRuntimes } from '../domain/runtimes';
 import { setupDecision } from '../domain/setup';
-import { LOCAL_FILE, parseLocalFile, parseTeamFile, TEAM_FILE, type TeamFileV1 } from '../domain/teamFile';
+import { legacyTeamSize, LOCAL_FILE, parseLocalFile, parseTeamFile, TEAM_FILE, type TeamFileV1 } from '../domain/teamFile';
 import type { ToolEntry } from '../domain/tools';
 import { ProjectFiles } from './files';
 import type { Runner } from './runner';
@@ -19,9 +19,10 @@ const installedOn = async (tools: ToolEntry[], root: string, runner: Runner) => 
 export async function loadState(root: string, runner: Runner): Promise<{ state: OfficeState; setupAnswers: TeamFileV1['setupAnswers'] }> {
   const files = new ProjectFiles(root);
   const [teamText, localText] = [await files.read(TEAM_FILE), await files.read(LOCAL_FILE)];
-  const team = teamText === null ? null : parseTeamFile(teamText); // 깨졌으면 그대로 reject
+  const legacy = teamText === null ? null : legacyTeamSize(teamText); // 하네스 v1.2의 옛 파일: 그 규모로 설정이 끝난 새 팀
+  const team = teamText === null || legacy ? null : parseTeamFile(teamText); // 깨졌으면 그대로 reject
   const local = localText === null ? null : parseLocalFile(localText);
-  const base = initialState(team ? { setupDone: true } : {});
+  const base = initialState(team ? { setupDone: true } : legacy ? { setupDone: true, teamSize: legacy } : {});
   const tools = [...ALLOWLIST.map(t => structuredClone(t)), ...(team?.customTools ?? [])];
   const installed = local?.installed ?? await installedOn(tools, root, runner);
   const state: OfficeState = {
