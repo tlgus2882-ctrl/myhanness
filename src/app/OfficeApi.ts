@@ -25,6 +25,7 @@ export interface OfficeApi {
   answer(decisionId: string, cardId: string): Promise<{ accepted: boolean }>;
   answerText(decisionId: string, text: string): Promise<{ accepted: boolean }>;
   sendToCoordinator(text: string): Promise<void>; // 못 전하면 reject(이유)
+  // 구독하자마자 지금까지 쌓인 줄을 한 번 보낸다(subscribe와 다르다).
   watchConsole(employeeId: string, fn: (lines: string[]) => void): () => void;
   watchToolLog(toolId: string, fn: (lines: string[]) => void): () => void;
   assignRole(employeeId: string, change: { model?: string; tool?: string }): Promise<void>;
@@ -40,6 +41,7 @@ export interface OfficeApi {
   requestCustomInstall(command: string): Promise<Pending>; // parseInstall 실패·이름 중복이면 reject
   requestDisconnect(toolId: string): Promise<Pending>; requestReconnect(toolId: string): Promise<Pending>;
   requestDelete(toolId: string): Promise<Pending>;
+  setToolBins(toolId: string, bins: string[]): Promise<void>; // 직접 추가한 CLI의 실행 명령 이름. 아니면 reject
   requestAddEmployee(input: { role: Role; name: string; tool: string; model: string; room: RoomId }): Promise<Pending>;
   requestRemoveEmployees(ids: string[]): Promise<Pending>;
   requestAddRuntime(input: { name: string; cmd: string; signal: 'json' | 'text'; models: string }): Promise<Pending>;

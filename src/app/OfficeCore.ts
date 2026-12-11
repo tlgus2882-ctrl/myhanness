@@ -1,0 +1,395 @@
+import type { Effects } from './effects';
+import type { OfficeApi, OfficeState, Pending } from './OfficeApi';
+import { ALLOWLIST } from '../domain/allowlist';
+import { answerDecision, answerText, type Decision } from '../domain/decision';
+import { agentPath } from '../domain/agentFile';
+import { assertWritable, checkInstall } from '../domain/guard';
+import { appendLog, type LogKind } from '../domain/meters';
+import { previewAddEmployee, previewAddRuntime, previewRemoveRooms } from '../domain/previews';
+import { addRoom, DEFAULT_ROOMS, removeRooms, resizeRoom, workRooms, type RoomId } from '../domain/rooms';
+import { DEFAULT_RUNTIMES, validateRuntime } from '../domain/runtimes';
+import { SETUP, setupDecision, teamSizeFromText } from '../domain/setup';
+import { assignRole, canMove, createStaff, removable, suggestRoom, type Employee, type TeamSize } from '../domain/team';
+import { denyRules, parseInstall, toolState, uninstallArgv, type ToolEntry } from '../domain/tools';
+import { isBinName } from '../domain/settingsLocal';
+import type { TeamFileV1 } from '../domain/teamFile';
+
+const STAGES = ['ADR', '플랜', '프로토타입', 'MVP', '페르소나', '개선 루프'];
+const BUF = 200;
+type Approval = { kind: LogKind; title: string; apply: () => Promise<void> };
+type Answers = TeamFileV1['setupAnswers'];
+
+const connectedMcp = (s: OfficeState) =>
+  s.tools.filter(t => t.install.via === 'mcp' && toolState(t.id, s.installed, s.disconnected) === 'connected').map(t => t.id);
+const limits = (e: Employee, s: OfficeState) => !!s.runtimes.find(r => r.name === e.tool)?.limitTools;
+const withTools = (staff: Employee[], s: OfficeState) => staff.map(e => ({ ...e, tools: limits(e, s) ? connectedMcp(s) : [] }));
+
+export function initialState(opts: { setupDone?: boolean; teamSize?: TeamSize; usageUnknown?: boolean } = {}): OfficeState {
+  const done = !!opts.setupDone, size = opts.teamSize ?? 'small';
+  const installed = ['github', 'notion', 'vercel'];
+  const s: OfficeState = {
+    teamSize: done ? size : null, rooms: structuredClone(DEFAULT_ROOMS),
+    staff: [], tools: structuredClone(ALLOWLIST), installed, disconnected: [],
+    placements: installed.map(id => ({ id: `place-${id}`, toolId: id, room: ALLOWLIST.find(t => t.id === id)!.home })),
+    runtimes: structuredClone(DEFAULT_RUNTIMES), decisions: done ? [] : [setupDecision(0)], setupStep: done ? null : 0,
+    stage: STAGES[0], stages: STAGES, progress: done ? 0 : null,
+    usage: opts.usageUnknown ? { fiveHour: null, weekly: null, context: null } : { fiveHour: 38, weekly: 19, context: 22 },
+    displayLevel: 2, availableLevels: [1, 2, 3], log: [],
+  };
+  const staff = createStaff(size);
+  s.staff = withTools(done ? staff : staff.filter(e => e.role === 'coordinator'), s);
+  return s;
+}
+
+export class OfficeCore implements OfficeApi {
+  protected state: OfficeState;
+  private listeners = new Set<(s: OfficeState) => void>();
+  private approvals = new Map<string, Approval>();
+  private queue: Promise<unknown> = Promise.resolve(); // 승인은 한 번에 하나씩 적용한다
+  private bufs = new Map<string, string[]>(); // 'c:<직원>' / 't:<도구>' → 줄
+  private watchers = new Map<string, Set<(l: string[]) => void>>();
+  private saving: Promise<void> | null = null;
+  private dirty = false;
+  protected seq = 0;
+
+  constructor(state: OfficeState, protected effects: Effects, protected setupAnswers: Answers = {}) {
+    this.state = state;
+    // 저장된 직원·배치 id와 겹치지 않게 번호를 이어 간다
+    for (const { id } of [...state.staff, ...state.placements]) this.seq = Math.max(this.seq, Number(/-(\d+)$/.exec(id)?.[1] ?? 0));
+  }
+
+  // ── 내부 도우미 ──
+  /** 상태를 바꾸고 알리고 저장을 예약한다 */
+  protected set(patch: Partial<OfficeState>, save = true) {
+    this.state = { ...this.state, ...patch };
+    this.listeners.forEach(fn => fn(structuredClone(this.state)));
+    if (save) { this.dirty = true; this.saving ??= this.drain(); }
+  }
+  private async drain() {
+    try {
+      while (this.dirty) {
+        this.dirty = false;
+        try { await this.effects.save(structuredClone(this.state), structuredClone(this.setupAnswers)); } catch (e) {
+          this.note('도구', `저장하지 못했어요: ${(e as Error).message}`, false); // 다시 저장하면 끝없이 돌 수 있어 예약하지 않는다
+        }
+      }
+    } finally { this.saving = null; }
+  }
+  /** 예약된 저장이 끝날 때까지 기다린다 */
+  async flush() { while (this.saving) await this.saving; }
+  protected note(kind: LogKind, text: string, save = true) {
+    this.set({ log: appendLog(this.state.log, { at: new Date().toTimeString().slice(0, 5), kind, text }) }, save);
+  }
+  protected connectedMcp(s = this.state) { return connectedMcp(s); }
+  protected limits(e: Employee, s = this.state) { return limits(e, s); }
+  protected withTools(staff: Employee[], s = this.state) { return withTools(staff, s); }
+  protected edit(fn: (e: Employee) => Employee, ids?: string[]) {
+    this.set({ staff: this.state.staff.map(e => (!ids || ids.includes(e.id) ? fn(e) : e)) });
+  }
+  protected emp(id: string) {
+    const e = this.state.staff.find(x => x.id === id);
+    if (!e) throw new Error(`없는 직원: ${id}`);
+    return e;
+  }
+  protected tool(id: string) {
+    const t = this.state.tools.find(x => x.id === id);
+    if (!t) throw new Error(`없는 도구: ${id}`);
+    return t;
+  }
+  protected room(id: RoomId) {
+    const r = this.state.rooms.find(x => x.id === id);
+    if (!r) throw new Error(`없는 방: ${id}`);
+    return r;
+  }
+  protected place(id: string) {
+    const p = this.state.placements.find(x => x.id === id);
+    if (!p) throw new Error(`없는 배치: ${id}`);
+    return p;
+  }
+  protected fail(msg: string): never { throw new Error(msg); }
+  protected pending(kind: LogKind, title: string, preview: string[], apply: () => Promise<void>, warn?: string): Pending {
+    const approvalId = `approval-${crypto.randomUUID()}`;
+    this.approvals.set(approvalId, { kind, title, apply });
+    return { approvalId, title, preview, warn };
+  }
+  /** 바깥 일(pre) → 직원 파일 맞추기 → 상태 바꾸기. 바깥 일이 실패하면 상태는 그대로다 */
+  protected async commit(build: () => Partial<OfficeState>, pre?: () => Promise<void>) {
+    await pre?.();
+    // 먼저 만든 패치로 직원 파일만 비교하고, 상태에는 await 뒤의 최신 상태로 다시 만든 패치를 쓴다
+    // 앞선 바깥 일은 뒤 바깥 일이 실패해도 되돌리지 않는다
+    const next = { ...this.state, ...build() }, before = this.state;
+    for (const e of next.staff) { // 코디네이터는 메인 세션이라 파일이 없다
+      if (e.role === 'coordinator') continue;
+      const old = before.staff.find(x => x.id === e.id);
+      if (limits(e, next)) {
+        if (!old || old.model !== e.model || old.tool !== e.tool || old.tools.join() !== e.tools.join()) await this.effects.writeAgent(e, true);
+      } else if (old && limits(old, before)) await this.effects.removeAgent(e);
+    }
+    this.set(build());
+  }
+  /** 줄 버퍼(콘솔·도구 기록) */
+  protected append(key: string, line: string) {
+    const lines = [...(this.bufs.get(key) ?? []), line].slice(-BUF);
+    this.bufs.set(key, lines);
+    this.watchers.get(key)?.forEach(fn => fn([...lines]));
+  }
+  private watch(key: string, fn: (l: string[]) => void) {
+    const set = this.watchers.get(key) ?? this.watchers.set(key, new Set()).get(key)!;
+    set.add(fn); fn([...(this.bufs.get(key) ?? [])]);
+    return () => { set.delete(fn); };
+  }
+  private async install(tool: ToolEntry, room: RoomId) {
+    if (this.state.installed.includes(tool.id) || (tool.custom && this.state.tools.some(t => t.id === tool.id))) throw new Error('이미 설치되어 있어요');
+    if (!this.state.rooms.some(r => r.id === room)) throw new Error(`없는 방: ${room}`);
+    let t = tool;
+    await this.commit(() => {
+      const s = this.state, installed = [...s.installed, t.id], next = { ...s, installed };
+      const tools = s.tools.some(x => x.id === t.id) ? s.tools : [...s.tools, t];
+      return {
+        tools, installed, placements: [...s.placements, { id: `place-${++this.seq}`, toolId: t.id, room }],
+        staff: s.staff.map(e => ({ ...e, tools: limits(e, s) ? connectedMcp({ ...next, tools }) : [] })),
+      };
+    }, async () => {
+      await this.effects.run(tool.install.argv);
+      if (tool.custom && tool.install.via === 'cli') t = { ...tool, bins: await this.effects.detectBins(tool) };
+    });
+  }
+
+  // ── 상태·결재 ──
+  async getState() { return structuredClone(this.state); }
+  subscribe(fn: (s: OfficeState) => void) {
+    this.listeners.add(fn);
+    return () => { this.listeners.delete(fn); };
+  }
+  private async reply(id: string, run: (d: Decision) => { decision: Decision; accepted: boolean }) {
+    const d = this.state.decisions.find(x => x.id === id);
+    if (!d) return { accepted: false }; // 이미 답해서 치워진 결재
+    const { decision, accepted } = run(d);
+    if (!accepted) return { accepted };
+    const rest = () => this.state.decisions.filter(x => x.id !== id);
+    const i = SETUP.findIndex(s => `setup-${s.id}` === id);
+    if (i < 0) { this.set({ decisions: rest() }); return { accepted }; }
+    const a = decision.answer!;
+    this.setupAnswers[SETUP[i].id] = { cardId: a.cardId, text: a.text };
+    const teamSize = id === 'setup-team-size' ? (a.cardId ? (a.cardId as TeamSize) : teamSizeFromText(a.text ?? '')) : this.state.teamSize;
+    if (i + 1 < SETUP.length) this.set({ teamSize, decisions: [...rest(), setupDecision(i + 1)], setupStep: i + 1 });
+    else await this.commit(() => ({ teamSize, decisions: rest(), setupStep: null, progress: 0, staff: this.withTools(createStaff(teamSize ?? 'small')) }));
+    return { accepted };
+  }
+  async answer(id: string, cardId: string) { return this.reply(id, d => answerDecision(d, cardId, 'app')); }
+  async answerText(id: string, text: string) { return this.reply(id, d => answerText(d, text, 'app')); }
+  async sendToCoordinator(text: string) {
+    await this.effects.deliver(text);
+    this.note('대화', `나: ${text}`);
+  }
+  watchConsole(id: string, fn: (l: string[]) => void) { return this.watch(`c:${id}`, fn); }
+  watchToolLog(id: string, fn: (l: string[]) => void) { return this.watch(`t:${id}`, fn); }
+  async approve(approvalId: string) {
+    const a = this.approvals.get(approvalId);
+    if (!a) throw new Error(`모르는 승인: ${approvalId}`);
+    this.approvals.delete(approvalId); // 적용이 실패해도 버린다(ADR 0010 6번)
+    const run = this.queue.then(async () => { await a.apply(); this.note(a.kind, a.title); });
+    this.queue = run.catch(() => {});
+    await run;
+  }
+  async setDisplayLevel(level: 1 | 2 | 3) {
+    if (!this.state.availableLevels.includes(level)) throw new Error(`쓸 수 없는 단계: ${level}`);
+    this.set({ displayLevel: level });
+  }
+
+  // ── 직원 ──
+  async assignRole(id: string, change: { model?: string; tool?: string }) {
+    this.emp(id);
+    const rt = change.tool ? this.state.runtimes.find(r => r.name === change.tool) : undefined;
+    if (change.tool && !rt) throw new Error(`없는 AI 프로그램: ${change.tool}`);
+    const team = assignRole({ size: this.state.teamSize ?? 'small', employees: this.state.staff }, id, change);
+    await this.commit(() => ({
+      staff: !rt ? team.employees : team.employees.map(e => (e.id !== id ? e : {
+        ...e, model: rt.models.includes(e.model) ? e.model : rt.models[0], tools: rt.limitTools ? this.connectedMcp() : [],
+      })),
+    }));
+  }
+  async setEmployeeTool(id: string, toolId: string, allowed: boolean) {
+    const e = this.emp(id);
+    if (!this.limits(e)) throw new Error(`${e.tool}은(는) 도구를 골라 줄 수 없어요`);
+    if (!this.connectedMcp().includes(toolId)) throw new Error(`연결된 도구가 아니에요: ${toolId}`);
+    await this.commit(() => ({
+      staff: this.state.staff.map(x => (x.id !== id ? x : { ...x, tools: [...x.tools.filter(t => t !== toolId), ...(allowed ? [toolId] : [])] })),
+    }));
+  }
+  async moveEmployee(id: string, roomId: RoomId) {
+    if (!canMove(this.emp(id))) throw new Error('이 직원은 옮길 수 없어요');
+    if (!workRooms(this.state.rooms).some(r => r.id === roomId)) throw new Error('갈 수 없는 방이에요');
+    this.edit(e => ({ ...e, home: roomId, at: roomId, seat: undefined }), [id]);
+  }
+  async setSeat(id: string, at: [number, number]) { this.emp(id); this.edit(e => ({ ...e, seat: at }), [id]); }
+
+  // ── 방·배치 ──
+  async addRoom(input: { name: string; kind: Parameters<OfficeApi['addRoom']>[0]['kind']; row: 0 | 1 }) {
+    const rooms = addRoom(this.state.rooms, input);
+    this.set({ rooms });
+    return rooms.at(-1)!.id;
+  }
+  async resizeRoom(id: RoomId, size: { w?: number; h?: number }) {
+    const r = this.room(id);
+    this.set({ rooms: this.state.rooms.map(x => (x === r ? resizeRoom(r, size) : x)) });
+  }
+  async placeTool(toolId: string, roomId: RoomId) {
+    this.room(roomId);
+    const s = this.state;
+    if (toolState(this.tool(toolId).id, s.installed, s.disconnected) !== 'connected') throw new Error('연결된 도구만 놓을 수 있어요');
+    if (s.placements.some(p => p.toolId === toolId && p.room === roomId)) throw new Error('이 방에 이미 있어요');
+    this.set({ placements: [...s.placements, { id: `place-${++this.seq}`, toolId, room: roomId }] });
+  }
+  async movePlacement(id: string, at: [number, number]) {
+    const p = this.place(id);
+    this.set({ placements: this.state.placements.map(x => (x === p ? { ...x, at } : x)) });
+  }
+  async unplace(id: string) { this.place(id); this.set({ placements: this.state.placements.filter(p => p.id !== id) }); }
+
+  // ── 도구 ──
+  async setToolBins(toolId: string, bins: string[]) {
+    const tool = this.tool(toolId);
+    if (!tool.custom || tool.install.via !== 'cli') throw new Error('직접 추가한 CLI만 이름을 적을 수 있어요');
+    if (!bins.length) throw new Error('명령 이름을 하나 이상 적어 주세요');
+    if (this.state.disconnected.includes(toolId)) throw new Error('연결을 끊은 도구는 이름을 바꿀 수 없어요. 먼저 다시 연결해 주세요');
+    for (const b of bins) if (!isBinName(b)) throw new Error(`쓸 수 없는 명령 이름이에요: ${b}`);
+    this.set({ tools: this.state.tools.map(t => (t.id === toolId ? { ...t, bins: [...bins] } : t)) });
+  }
+
+  // ── 확인이 필요한 변경 ──
+  async requestInstall(toolId: string, roomId?: RoomId) {
+    const tool = this.tool(toolId);
+    if (this.state.installed.includes(toolId)) throw new Error('이미 설치되어 있어요');
+    const room = roomId ?? tool.home;
+    this.room(room);
+    const check = checkInstall(tool); // 버전 입력이 없으면 context7은 여기서 거부된다
+    if (!check.ok) throw new Error(check.reason);
+    return this.pending('도구', `${tool.name} 설치`, [tool.install.argv.join(' ')], () => this.install(tool, room));
+  }
+  async requestCustomInstall(command: string) {
+    const p = parseInstall(command);
+    if (!p.ok) throw new Error(p.reason);
+    if (this.state.tools.some(t => t.id === p.name || (t.install.via === 'cli' && t.install.argv.at(-1) === p.name))) {
+      throw new Error(`${p.name}은(는) 이미 있는 도구예요`);
+    }
+    const tool: ToolEntry = {
+      id: p.name, name: p.name, category: 'other', install: { via: p.type, argv: p.argv }, custom: true, pkg: p.pkg,
+      home: suggestRoom('worker', this.state.rooms) ?? 'teamA',
+    };
+    return this.pending('도구', `${p.name} 직접 설치`, [p.argv.join(' ')], () => this.install(tool, tool.home),
+      '허용 목록에 없는 도구예요. 명령을 꼭 확인하세요');
+  }
+  private denyPreview(tool: ToolEntry, op: '+=' | '-=') {
+    return ['.claude/settings.local.json', ...denyRules(tool).map(r => `permissions.deny ${op} "${r}"`)]; // bins를 모르면 여기서 reject
+  }
+  async requestDisconnect(toolId: string) {
+    const tool = this.tool(toolId), s = this.state;
+    if (toolState(toolId, s.installed, s.disconnected) !== 'connected') throw new Error('연결된 도구가 아니에요');
+    const preview = this.denyPreview(tool, '+=');
+    assertWritable('.claude/settings.local.json');
+    const warn = (await this.effects.localIgnored()) ? undefined : 'settings.local.json이 .gitignore에 없어요. 커밋하면 다른 사람에게도 적용돼요';
+    return this.pending('도구', `${tool.name} 연결 끊기`, preview, async () => {
+      if (toolState(toolId, this.state.installed, this.state.disconnected) !== 'connected') throw new Error('연결된 도구가 아니에요');
+      await this.commit(() => ({
+        disconnected: [...this.state.disconnected, toolId], staff: this.state.staff.map(e => ({ ...e, tools: e.tools.filter(t => t !== toolId) })),
+      }), () => this.effects.setDeny(denyRules(this.tool(toolId)), []));
+    }, warn);
+  }
+  async requestReconnect(toolId: string) {
+    const tool = this.tool(toolId);
+    if (!this.state.disconnected.includes(toolId)) throw new Error('끊어진 도구가 아니에요');
+    const preview = this.denyPreview(tool, '-=');
+    assertWritable('.claude/settings.local.json');
+    return this.pending('도구', `${tool.name} 다시 연결`, preview, async () => {
+      if (!this.state.disconnected.includes(toolId)) throw new Error('끊어진 도구가 아니에요');
+      await this.commit(() => {
+        const next = { ...this.state, disconnected: this.state.disconnected.filter(t => t !== toolId) };
+        return { disconnected: next.disconnected, staff: next.staff.map(e => ({ ...e, tools: limits(e, next) ? connectedMcp(next) : [] })) };
+      }, () => this.effects.setDeny([], denyRules(this.tool(toolId))));
+    });
+  }
+  async requestDelete(toolId: string) {
+    const tool = this.tool(toolId);
+    if (!this.state.installed.includes(toolId)) throw new Error('설치된 도구가 아니에요');
+    const argv = uninstallArgv(tool);
+    if (!argv) throw new Error('지우는 방법을 알 수 없는 도구예요');
+    return this.pending('도구', `${tool.name} 삭제`, [argv.join(' ')], async () => {
+      if (!this.state.installed.includes(toolId)) throw new Error('설치된 도구가 아니에요');
+      const rules = this.state.disconnected.includes(toolId) ? denyRules(tool) : []; // 지우기 전에 알아낸다
+      await this.commit(() => {
+        const s = this.state;
+        return {
+          installed: s.installed.filter(t => t !== toolId), disconnected: s.disconnected.filter(t => t !== toolId),
+          placements: s.placements.filter(p => p.toolId !== toolId), tools: tool.custom ? s.tools.filter(t => t.id !== toolId) : s.tools,
+          staff: s.staff.map(e => ({ ...e, tools: e.tools.filter(t => t !== toolId) })),
+        };
+      }, async () => {
+        await this.effects.run(argv);
+        if (rules.length) await this.effects.setDeny([], rules); // 끊어 둔 규칙도 뺀다
+      });
+    }, '프로그램을 컴퓨터에서 지워요');
+  }
+  async requestAddEmployee(input: { role: Employee['role']; name: string; tool: string; model: string; room: RoomId }) {
+    const name = input.name.trim();
+    if (!(['coordinator', 'operator', 'worker', 'advisor', 'reviewer'] as const).includes(input.role)) throw new Error('알 수 없는 역할이에요');
+    if (!name) throw new Error('이름을 입력해 주세요');
+    if (/[/\\\n\r;&|`$<>]|\.\./.test(name)) throw new Error('이름에 쓸 수 없는 글자가 있어요 (/ \\ .. ; & | ` $ < > 줄바꿈)');
+    if (this.state.staff.some(e => e.name.toLowerCase() === name.toLowerCase())) throw new Error('이미 있는 이름이에요');
+    const rt = this.state.runtimes.find(r => r.name === input.tool);
+    if (!rt) throw new Error(`없는 AI 프로그램: ${input.tool}`);
+    if (!rt.models.includes(input.model)) throw new Error('쓸 수 없는 모델이에요');
+    if (!workRooms(this.state.rooms).some(r => r.id === input.room)) throw new Error('배정할 수 없는 방이에요');
+    const id = `${input.role}-${++this.seq}`;
+    assertWritable(agentPath({ id } as Employee));
+    return this.pending('직원', `${name} 채용`, previewAddEmployee({ ...input, name, id }, this.state.rooms), async () => {
+      if (this.state.staff.some(x => x.name.toLowerCase() === name.toLowerCase())) throw new Error('이미 있는 이름이에요');
+      if (!workRooms(this.state.rooms).some(r => r.id === input.room)) throw new Error('배정할 수 없는 방이에요');
+      const e: Employee = {
+        id, role: input.role, name, model: input.model, tool: input.tool, status: '대기 중',
+        home: input.room, at: input.room, activity: null, tools: rt.limitTools ? this.connectedMcp() : [],
+      };
+      await this.commit(() => ({ staff: [...this.state.staff, e] }));
+    });
+  }
+  async requestRemoveEmployees(ids: string[]) {
+    const ok = removable(this.state.staff);
+    const gone = ids.map(id => ok.find(e => e.id === id) ?? this.fail(`내보낼 수 없는 직원: ${id}`));
+    return this.pending('직원', `${gone.map(e => e.name).join(', ')} 내보내기`,
+      gone.flatMap(e => [`${agentPath(e)} 삭제`, `harness-team.json: ${e.name} 항목 삭제`]),
+      async () => {
+        const cur = removable(this.state.staff);
+        if (ids.some(id => !cur.some(e => e.id === id))) throw new Error('이미 없는 직원이 있어요');
+        await this.commit(() => ({ staff: this.state.staff.filter(e => !ids.includes(e.id)) }), async () => {
+          for (const e of cur.filter(x => ids.includes(x.id) && this.limits(x))) await this.effects.removeAgent(e);
+        });
+      });
+  }
+  async requestAddRuntime(input: { name: string; cmd: string; signal: 'json' | 'text'; models: string }) {
+    const rt = validateRuntime(input, this.state.runtimes);
+    if ('error' in rt) throw new Error(rt.error);
+    return this.pending('도구', `${rt.name} 프로그램 추가`, previewAddRuntime(rt), async () => {
+      if (this.state.runtimes.some(r => r.name === rt.name)) throw new Error('이미 있는 이름이에요');
+      await this.commit(() => ({ runtimes: [...this.state.runtimes, rt] }));
+    });
+  }
+  async requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>) {
+    const { rooms, staff } = this.state;
+    const homes = Object.fromEntries(staff.filter(e => e.home && ids.includes(e.home)).map(e => [e.id, e.home!]));
+    removeRooms(rooms, ids, homes, moves); // 못 지우면 여기서 reject
+    const names = (rs: RoomId[]) => rs.map(id => rooms.find(r => r.id === id)?.name ?? id).join(', ');
+    return this.pending('직원', `${names(ids)} 지우기`, previewRemoveRooms(ids, moves, rooms, staff), async () => {
+      const cur = this.state, gone = new Set(ids);
+      const now = Object.fromEntries(cur.staff.filter(e => e.home && gone.has(e.home)).map(e => [e.id, e.home!]));
+      const dest = (e: Employee) => (moves[e.id] && !gone.has(moves[e.id]) ? moves[e.id] : suggestRoom(e.role, cur.rooms, gone)!);
+      const to = Object.fromEntries(cur.staff.filter(e => e.id in now).map(e => [e.id, dest(e)]));
+      const left = removeRooms(cur.rooms, ids, now, to); // 지금 상태로 다시 확인
+      const fallback = workRooms(left)[0].id;
+      await this.commit(() => ({
+        rooms: left, placements: this.state.placements.filter(p => !ids.includes(p.room)),
+        tools: this.state.tools.map(t => (ids.includes(t.home) ? { ...t, home: fallback } : t)),
+        staff: this.state.staff.map(e => (e.home && ids.includes(e.home) ? { ...e, home: to[e.id], at: to[e.id], seat: undefined } : e)),
+      }));
+    });
+  }
+}
