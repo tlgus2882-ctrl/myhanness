@@ -8,7 +8,7 @@ export type Activity = 'think' | 'read' | 'code' | 'test' | 'review' | 'ask' | '
 export const ACTIVITY_ICON: Record<Activity, string> = { think: '💡', read: '📖', code: '⌨️', test: '🧪', review: '🔍', ask: '❓', done: '✅', fail: '⚠️' };
 export interface Employee {
   id: string; role: Role; name: string; model: Model; tool: Tool; status: string; issue?: number;
-  home: RoomId | null; at: RoomId | null; activity: Activity | null; tools: string[]; seat?: [number, number]; leaving?: boolean;
+  home: RoomId | null; at: RoomId | null; activity: Activity | null; tools: string[]; seat?: [number, number]; leaving?: boolean; working?: boolean;
 }
 export interface Team { size: TeamSize; employees: Employee[] }
 
