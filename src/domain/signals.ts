@@ -4,7 +4,8 @@ export type HookEvent = 'UserPromptSubmit' | 'PreToolUse' | 'SubagentStart' | 'S
 export type Signal =
   | { kind: 'hook'; event: HookEvent; session: string; agentId?: string; agentType?: string; tool?: string; input?: Record<string, string> }
   | { kind: 'usage'; fiveHour: number | null; weekly: number | null; context: number | null }
-  | { kind: 'delivered'; ids: string[] };
+  | { kind: 'delivered'; ids: string[] }
+  | { kind: 'delivered'; count: number };
 type Hook = Extract<Signal, { kind: 'hook' }>;
 
 export const MSG_ID = /^msg-[0-9a-f-]{36}$/;
@@ -18,6 +19,9 @@ export function parseSignal(x: unknown): Signal | null {
   if (x.kind === 'usage') {
     const { fiveHour, weekly, context } = x;
     return pct(fiveHour) && pct(weekly) && pct(context) ? { kind: 'usage', fiveHour, weekly, context } as Signal : null;
+  }
+  if (x.kind === 'delivered' && x.ids === undefined) {
+    return typeof x.count === 'number' && Number.isInteger(x.count) && x.count >= 1 && x.count <= 1000 ? { kind: 'delivered', count: x.count } : null;
   }
   if (x.kind === 'delivered') {
     return Array.isArray(x.ids) && x.ids.every(i => typeof i === 'string' && MSG_ID.test(i)) ? { kind: 'delivered', ids: x.ids } : null;
@@ -88,4 +92,5 @@ export function applyHook(staff: Employee[], busy: string[], s: Hook, now: strin
   return { staff, busy, lines };
 }
 
+// 받은 편지함은 평문 줄이다(커밋된 node-effects 테스트). 이 함수는 쓰지 않는다 — 최종 정리에서 지운다.
 export const inboxLine = (id: string, text: string) => `${id}\t${text.replace(/\r\n|\n|\t/g, ' ')}\n`;

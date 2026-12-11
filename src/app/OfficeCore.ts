@@ -5,7 +5,7 @@ import { answerDecision, answerText, type Decision } from '../domain/decision';
 import { agentPath } from '../domain/agentFile';
 import { assertWritable, checkInstall } from '../domain/guard';
 import { applyHook, type Signal } from '../domain/signals';
-import { appendLog, type LogKind } from '../domain/meters';
+import { appendLog, type LogEntry, type LogKind } from '../domain/meters';
 import { previewAddEmployee, previewAddRuntime, previewRemoveRooms } from '../domain/previews';
 import { addRoom, DEFAULT_ROOMS, removeRooms, resizeRoom, workRooms, type RoomId } from '../domain/rooms';
 import { DEFAULT_RUNTIMES, validateRuntime } from '../domain/runtimes';
@@ -189,7 +189,11 @@ export class OfficeCore implements OfficeApi {
   /** 훅·사용량·전달됨 신호. 저장하지 않는다 */
   signal(s: Signal) {
     if (s.kind === 'usage') this.set({ usage: { fiveHour: s.fiveHour, weekly: s.weekly, context: s.context } }, false);
-    else if (s.kind === 'delivered') this.set({ log: this.state.log.map(e => (e.id && s.ids.includes(e.id) ? { ...e, waiting: false } : e)) }, false);
+    else if (s.kind === 'delivered') {
+      let left = 'count' in s ? s.count : 0; // count: 편지함 순서(FIFO)대로 가장 오래된 대기 중 말부터
+      const hit = (e: LogEntry) => ('ids' in s ? !!e.id && s.ids.includes(e.id) : e.waiting === true && left-- > 0);
+      this.set({ log: this.state.log.map(e => (hit(e) ? { ...e, waiting: false } : e)) }, false);
+    }
     else {
       const r = applyHook(this.state.staff, this.busy, s, new Date().toTimeString().slice(0, 5));
       this.busy = r.busy;

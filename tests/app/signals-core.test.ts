@@ -39,3 +39,20 @@ test('usage·hook 신호는 상태와 콘솔에 반영되고 저장하지 않는
   await core.flush();
   expect(save.mock.calls.length).toBe(n);
 });
+
+test('count는 가장 오래된 대기 중 말부터 count개만 전달됨으로 바꾼다', async () => {
+  const { core } = mk();
+  for (const t of ['a', 'b', 'c']) await core.sendToCoordinator(t);
+  core.signal({ kind: 'delivered', count: 2 });
+  expect((await core.getState()).log.map(e => e.waiting)).toEqual([false, false, true]);
+  core.signal({ kind: 'delivered', count: 5 });
+  expect((await core.getState()).log.map(e => e.waiting)).toEqual([false, false, false]);
+});
+
+test('불러온 팀(직원 있음)에서도 신호를 받는다', async () => {
+  const { core } = mk(true);
+  expect((await core.getState()).staff.length).toBeGreaterThan(0);
+  core.signal({ kind: 'hook', event: 'UserPromptSubmit', session: 's' });
+  core.signal({ kind: 'hook', event: 'Stop', session: 's' });
+  expect((await core.getState()).staff.find(e => e.id === 'coordinator')?.status).toBe('대기 중');
+});

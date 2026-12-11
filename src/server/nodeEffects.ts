@@ -1,7 +1,6 @@
 import { basename } from 'node:path';
 import type { Effects } from '../app/effects';
 import { agentMarkdown, agentPath } from '../domain/agentFile';
-import { inboxLine } from '../domain/signals';
 import { editDeny, isBinName } from '../domain/settingsLocal';
 import { LOCAL_FILE, TEAM_FILE, toFiles } from '../domain/teamFile';
 import type { ToolEntry } from '../domain/tools';
@@ -58,7 +57,7 @@ export function nodeEffects(root: string, runner: Runner): Effects {
       await files.write(TEAM_FILE, json(team));
       await files.write(LOCAL_FILE, json(local));
     },
-    deliver: (text, id) => files.append(INBOX, inboxLine(id, text)),
+    deliver: text => files.append(INBOX, text.replace(/\r?\n/g, ' ') + '\n'),
     async localIgnored() { return (await exec(['git', 'check-ignore', '-q', SETTINGS_LOCAL])).code !== 1; }, // 1만 "무시 안 됨". 저장소가 아니면(128) true
   };
 }
