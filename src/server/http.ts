@@ -34,7 +34,7 @@ const askShape = (b: any) => // 모양만 본다. 카드 수·중복 같은 규�
 
 export async function startServer(opts: {
   api: OfficeApi; webRoot: string | null; token: string; port?: number;
-  core?: Pick<OfficeCore, 'signal' | 'askDecision' | 'waitDecision'>; decisionWaitMs?: number;
+  core?: Pick<OfficeCore, 'signal' | 'askDecision' | 'waitDecision' | 'assignWork'>; decisionWaitMs?: number;
 }): Promise<ServerHandle> {
   const { api, token, core } = opts;
   const root = opts.webRoot && resolve(opts.webRoot);
@@ -143,7 +143,7 @@ export async function startServer(opts: {
       return json(res, 200, { code: issueCode() });
     }
     const wait = /^\/api\/decision\/([^/]+)\/wait$/.exec(pathname);
-    if (pathname === '/api/signal' || pathname === '/api/decision' || wait) { // 훅·MCP 전용. 브라우저(쿠키)가 위조하지 못하게 Bearer만
+    if (pathname === '/api/signal' || pathname === '/api/decision' || pathname === '/api/work' || wait) { // 훅·MCP 전용. 브라우저(쿠키)가 위조하지 못하게 Bearer만
       if (!bearerOk(req)) return forbid(res);
       if (!core) return send(res, 404, '없는 주소예요.');
       if (wait) {
@@ -165,6 +165,11 @@ export async function startServer(opts: {
         if (!s) return send(res, 400, '신호 모양이 틀려요.');
         core.signal(s);
         return send(res, 204, '');
+      }
+      if (pathname === '/api/work') {
+        if (!v || typeof v.employee !== 'string' || !/^[a-z0-9-]{1,40}$/.test(v.employee) || typeof v.task !== 'string' || !v.task.trim() || v.task.length > 8000)
+          return send(res, 400, '직원과 할 일 모양이 틀려요.');
+        return json(res, 200, { text: core.assignWork(v.employee, v.task) });
       }
       if (!askShape(v)) return send(res, 400, '결재 모양이 틀려요.');
       try { return json(res, 200, { id: core.askDecision({ question: v.question, cards: v.cards, risky: v.risky, open: v.open }) }); }
