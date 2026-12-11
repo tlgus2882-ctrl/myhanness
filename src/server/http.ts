@@ -11,7 +11,7 @@ const CALLABLE = new Set([
   'getState', 'answer', 'answerText', 'sendToCoordinator', 'assignRole', 'setEmployeeTool', 'moveEmployee', 'setSeat',
   'addRoom', 'resizeRoom', 'placeTool', 'movePlacement', 'unplace', 'requestInstall', 'requestCustomInstall',
   'requestStatusLine', 'requestDisconnect', 'requestReconnect', 'requestDelete', 'setToolBins', 'requestAddEmployee', 'requestRemoveEmployees',
-  'requestAddRuntime', 'requestRemoveRooms', 'approve', 'setDisplayLevel',
+  'requestAddRuntime', 'requestRemoveRooms', 'approve', 'setDisplayLevel', 'stopWork',
 ]);
 const MAX_BODY = 1024 * 1024, CODE_TTL = 60_000, KEEPALIVE = 15_000;
 const MIME: Record<string, string> = {

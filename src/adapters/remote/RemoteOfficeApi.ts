@@ -126,4 +126,5 @@ export class RemoteOfficeApi implements OfficeApi {
   requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>) { return this.call<Pending>('requestRemoveRooms', ids, moves); }
   approve(approvalId: string) { return this.call<void>('approve', approvalId); }
   setDisplayLevel(level: 1 | 2 | 3) { return this.call<void>('setDisplayLevel', level); }
+  stopWork(employeeId: string) { return this.call<void>('stopWork', employeeId); }
 }
