@@ -1,6 +1,6 @@
 // 사용: node open.mjs <프로젝트 폴더> — 마지막 줄이 열 주소다.
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,15 +24,21 @@ async function tryExisting() {
 
 let url = await tryExisting(), child;
 if (!url) {
-  child = spawn(process.execPath, [main, '--project', root], { detached: true, stdio: 'ignore' });
+  mkdirSync(join(root, '.claude/harness-office'), { recursive: true });
+  const log = join(root, '.claude/harness-office/server.log'); // 서버가 못 뜰 때 이유를 보여 주려고 오류를 남긴다
+  child = spawn(process.execPath, [main, '--project', root], { detached: true, stdio: ['ignore', 'ignore', openSync(log, 'w')] });
   child.unref();
-  for (let t = Date.now(); !url && Date.now() - t < 10000;) {
+  let exited = false;
+  child.on('exit', () => { exited = true; });
+  for (let t = Date.now(); !url && !exited && Date.now() - t < 10000;) {
     await new Promise(r => setTimeout(r, 200));
     url = await tryExisting();
   }
 }
 if (!url) {
   if (child) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 이미 끝남 */ }
-  fail('앱을 띄우지 못했어요');
+  let why = '';
+  try { why = readFileSync(join(root, '.claude/harness-office/server.log'), 'utf8').trim().split('\n').filter(l => !/^\s+at /.test(l)).at(-1) ?? ''; } catch { /* 기록 없음 */ }
+  fail(why ? `앱을 띄우지 못했어요: ${why}` : '앱을 띄우지 못했어요');
 }
 console.log(url);

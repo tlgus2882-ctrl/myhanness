@@ -48,6 +48,14 @@ export function parseTeamFile(text: string): TeamFileV1 {
   }) as unknown as TeamFileV1;
 }
 
+/** 하네스 v1.2가 만든 옛 팀 파일 `{ "teamSize": … }`이면 그 규모를, 아니면 null을 준다. */
+export function legacyTeamSize(text: string): TeamSize | null {
+  try {
+    const o = JSON.parse(text);
+    return o && typeof o === 'object' && !('version' in o) && (o.teamSize === 'small' || o.teamSize === 'large') ? o.teamSize : null;
+  } catch { return null; }
+}
+
 export function parseLocalFile(text: string): LocalFileV1 {
   return read(LOCAL_FILE, text, { installed: strs, disconnected: strs }) as unknown as LocalFileV1;
 }
