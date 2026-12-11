@@ -2173,6 +2173,15 @@ function parseTeamFile(text) {
 		displayLevel: (v) => v === 1 || v === 2 || v === 3
 	});
 }
+/** 하네스 v1.2가 만든 옛 팀 파일 `{ "teamSize": … }`이면 그 규모를, 아니면 null을 준다. */
+function legacyTeamSize(text) {
+	try {
+		const o = JSON.parse(text);
+		return o && typeof o === "object" && !("version" in o) && (o.teamSize === "small" || o.teamSize === "large") ? o.teamSize : null;
+	} catch {
+		return null;
+	}
+}
 function parseLocalFile(text) {
 	return read(LOCAL_FILE, text, {
 		installed: strs,
@@ -2194,9 +2203,13 @@ var installedOn = async (tools, root, runner) => {
 async function loadState(root, runner) {
 	const files = new ProjectFiles(root);
 	const [teamText, localText] = [await files.read(TEAM_FILE), await files.read(LOCAL_FILE)];
-	const team = teamText === null ? null : parseTeamFile(teamText);
+	const legacy = teamText === null ? null : legacyTeamSize(teamText);
+	const team = teamText === null || legacy ? null : parseTeamFile(teamText);
 	const local = localText === null ? null : parseLocalFile(localText);
-	const base = initialState(team ? { setupDone: true } : {});
+	const base = initialState(team ? { setupDone: true } : legacy ? {
+		setupDone: true,
+		teamSize: legacy
+	} : {});
 	const tools = [...ALLOWLIST.map((t) => structuredClone(t)), ...team?.customTools ?? []];
 	const installed = local?.installed ?? await installedOn(tools, root, runner);
 	const state = {
