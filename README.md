@@ -26,6 +26,17 @@ pnpm dev            # http://localhost:5173 에서 사무실 화면
 
 처음 열면 가이드(8단계)가 자동으로 시작돼요. 위쪽 바의 **가이드** 버튼으로 언제든 다시 볼 수 있어요.
 
+### 실제 서버로 열기
+
+Mock 대신 실제 파일(`.claude/harness-team.json` 등)을 읽고 쓰는 서버로 열어요.
+
+```bash
+pnpm build
+pnpm office -- --project <폴더>     # 폴더를 안 쓰면 지금 폴더
+```
+
+마지막 줄에 나오는 `http://127.0.0.1:<포트>/?code=<코드>` 주소를 브라우저로 열어요. 코드는 한 번만 쓸 수 있고, 열리면 쿠키로 바뀌어요.
+
 ### 사무실 화면에서 할 수 있는 것
 
 - **시작 설정:** 결재함(📮)을 눌러 6가지 질문에 답하면 팀이 만들어져요. 카드를 고르거나 "직접 답하기"에 적어요.
@@ -43,6 +54,9 @@ pnpm dev            # http://localhost:5173 에서 사무실 화면
 | `pnpm test` | vitest(도메인·Mock·UI) + `node --test tests/*.test.mjs`(하네스·플러그인·훅) |
 | `pnpm exec tsc --noEmit` | 타입 검사 |
 | `pnpm e2e` | Playwright 스모크. 전용 포트 5174에 서버를 새로 띄워요 |
+| `pnpm build` | 화면(`dist/web`)과 서버(`dist/server`)를 만들어요 |
+| `pnpm office -- --project <폴더>` | 실제 서버 실행 (먼저 `pnpm build`) |
+| `pnpm e2e:server` | 빌드 후 실제 서버를 띄워 브라우저로 방을 추가해 보는 스모크 |
 
 > `pnpm e2e`가 "Found another Vite dev process for this project"로 실패하면, 같은 폴더에서 `pnpm dev`가 이미 돌고 있는 거예요. 그 서버를 끄고 다시 돌려요.
 
@@ -70,7 +84,7 @@ tests/
   *.test.mjs              하네스 템플릿·플러그인·훅 테스트
 ```
 
-실제 Claude Code와 연결하는 어댑터는 아직 없어요. 백엔드 플랜에서 `OfficeApi`를 구현하는 두 번째 어댑터로 만들어요.
+`src/server/`가 실제 서버, `src/adapters/remote/`가 그 서버와 이야기하는 두 번째 `OfficeApi` 어댑터예요. 신호·다른 AI 연결은 플랜 07·08에서 이어가요.
 
 ## my-harness 플러그인
 
@@ -122,7 +136,8 @@ tests/
 | 프로토타입 2차 (플랜 05, PR #9) | 완료, main에 머지 |
 | 플러그인 마켓플레이스 (PR #18) | 완료, main에 머지 |
 | 사무실 화면 스파이크 4개 (플랜 04, [#10](https://github.com/tlgus2882-ctrl/myhanness/issues/10)) | 완료 (설계 변경 없음) |
-| **백엔드(실제 어댑터) 플랜** | **다음 차례** |
+| 백엔드 1 (서버·실제 어댑터, 플랜 06) | 완료 |
+| **플랜 07(신호)·08(다른 AI·플러그인)** | **다음 차례** |
 
 ## 다음에 할 일
 
@@ -146,9 +161,12 @@ tests/
    - deny 규칙과 다시 연결
    - 목록 밖 CLI의 deny 규칙
    - 승인 실패 후 재시도
-5. **백엔드(실제 어댑터) 플랜** → `/writing-plans` → 이슈로 올리기 → 구현.
+5. **백엔드 다음 플랜** (백엔드 1은 완료)
+   - 플랜 07: 신호 (작업 중·대기 같은 상태를 실제로 받기)
+   - 플랜 08: 다른 AI·플러그인
+   - 각각 `/writing-plans` → 이슈로 올리기 → 구현.
 6. **개선 이슈 (프로토타입 2차 리뷰에서 나온 것)**
    - P1: [#12](https://github.com/tlgus2882-ctrl/myhanness/issues/12) 입력 검사, [#14](https://github.com/tlgus2882-ctrl/myhanness/issues/14) 접근성, [#15](https://github.com/tlgus2882-ctrl/myhanness/issues/15) 설계 누락 2개
    - P2: [#16](https://github.com/tlgus2882-ctrl/myhanness/issues/16) 외형(디자이너 리뷰 때), [#17](https://github.com/tlgus2882-ctrl/myhanness/issues/17) 작은 개선·테스트 빈자리
 
-Claude Code에서는 `/my-harness:my-harness`로 하네스를 불러온 뒤 "README의 다음에 할 일 4번부터 이어서"라고 하면 돼요.
+Claude Code에서는 `/my-harness:my-harness`로 하네스를 불러온 뒤 "README의 다음에 할 일 5번부터 이어서"라고 하면 돼요.
