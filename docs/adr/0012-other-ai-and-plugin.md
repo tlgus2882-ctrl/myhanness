@@ -1,6 +1,6 @@
 # 0012. 다른 AI는 코디네이터가 도구로 맡기고, 앱은 플러그인에 빌드해 넣는다
 
-- 상태: 제안 (2026-12-12)
+- 상태: 승인 (2026-12-12)
 - 출처: 플랜 08(다른 AI·플러그인) 준비, ADR [0007](0007-distribution.md)·[0008](0008-architecture-local-web.md)·[0011](0011-signals-plugin.md), 스파이크 [02](../spikes/02-codex-signal.md)·[04](../spikes/04-other-ai-cli.md)
 
 ## 맥락
