@@ -165,6 +165,7 @@
     removeAgent(e: Employee): Promise<void>;
     save(state: OfficeState, setupAnswers: TeamFileV1['setupAnswers']): Promise<void>;
     deliver(text: string): Promise<void>;            // 받은 편지함에 한 줄 더하기
+    localIgnored(): Promise<boolean>;                // settings.local.json이 gitignore 되어 있는가 (Mock은 true)
   }
   ```
 - Produces (`src/app/OfficeCore.ts`): `class OfficeCore implements OfficeApi`
@@ -277,7 +278,7 @@
       - 결과 중 `isBinName`을 못 넘는 것은 버린다.
       - 명령이 실패하거나 결과를 읽지 못하면 `[]`
     - `setDeny`: `settings.local.json`을 읽어 `editDeny` 결과로 쓴다. 깨진 파일이면 그 오류로 reject하고 쓰지 않는다.
-    - `localIgnored(): Promise<boolean>`(Effects에 추가): `['git', 'check-ignore', '-q', '.claude/settings.local.json']`가 0이면 true다. git 저장소가 아니면 true로 본다.
+    - `localIgnored(): Promise<boolean>`(Task 3의 `Effects`에 있음): `['git', 'check-ignore', '-q', '.claude/settings.local.json']`가 0이면 true다. git 저장소가 아니면 true로 본다.
       - OfficeCore는 연결 끊기 미리보기를 만들 때 이 값이 false면 `warn`에 `settings.local.json이 .gitignore에 없어요. 커밋하면 다른 사람에게도 적용돼요`를 넣는다.
     - `writeAgent`/`removeAgent`: `agentPath`, `agentMarkdown`
     - `save`: `toFiles`의 두 파일을 쓴다.
