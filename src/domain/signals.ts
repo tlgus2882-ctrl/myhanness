@@ -47,8 +47,8 @@ export function summarize(_tool: string, input?: Record<string, string>): string
   const first = (k: string) => input[k];
   let r = '';
   if (first('file_path') || first('path')) r = (first('file_path') || first('path')).split('/').filter(Boolean).pop() ?? '';
-  else if (first('command')) r = first('command').trim().split(/\s+/)[0];
-  else if (first('url')) { try { r = new URL(first('url')).hostname; } catch { r = first('url'); } }
+  else if (first('command')) r = first('command').trim().split(/\s+/).find(t => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t)) ?? '';
+  else if (first('url')) { try { r = new URL(first('url')).hostname; } catch { r = ''; } }
   else r = first('pattern') ?? first('description') ?? '';
   return r.slice(0, 60);
 }

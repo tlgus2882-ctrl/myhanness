@@ -5,7 +5,7 @@
 ## 준비
 
 1. 서버를 띄우고 브라우저로 열어요: `pnpm build && pnpm office -- --project <폴더>`
-2. 같은 프로젝트 폴더에서 `claude --plugin-dir plugins/harness-office`를 열어요.
+2. 보고 싶은 프로젝트 폴더에서 `claude --plugin-dir <이 저장소 경로>/plugins/harness-office`를 열어요.
 
 ## 순서
 

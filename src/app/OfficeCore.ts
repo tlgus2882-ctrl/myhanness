@@ -54,7 +54,7 @@ export class OfficeCore implements OfficeApi {
   private bufs = new Map<string, string[]>(); // 'c:<직원>' / 't:<도구>' → 줄
   private watchers = new Map<string, Set<(l: string[]) => void>>();
   private waiters = new Map<string, (r: WaitResult) => void>();
-private saving: Promise<void> | null = null;
+  private saving: Promise<void> | null = null;
   private dirty = false;
   private busy: string[] = []; // 일하는 세션. 메모리에만 둔다
   protected seq = 0;
@@ -216,8 +216,11 @@ private saving: Promise<void> | null = null;
   async sendToCoordinator(text: string) { await this.deliverMessage(text); }
   protected async deliverMessage(text: string) {
     const id = `msg-${crypto.randomUUID()}`;
-    await this.effects.deliver(text, id);
     this.set({ log: appendLog(this.state.log, { at: new Date().toTimeString().slice(0, 5), kind: '대화', text: `나: ${text}`, id, waiting: true }) });
+    try { await this.effects.deliver(text, id); } catch (e) {
+      this.set({ log: this.state.log.filter(x => x.id !== id) });
+      throw e;
+    }
   }
   /** 훅·사용량·전달됨 신호. 저장하지 않는다 */
   signal(s: Signal) {

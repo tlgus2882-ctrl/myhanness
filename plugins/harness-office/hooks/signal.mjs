@@ -20,14 +20,14 @@ async function post(body) {
   });
 }
 
-/** inbox.reading이 남아 있으면 그것부터, 없으면 inbox.txt를 그 이름으로 바꿔 읽는다 */
+/** rename으로 가져간 쪽만 읽는다. 먼저 남은 inbox.reading, 없으면 inbox.txt */
 async function takeInbox() {
-  const reading = join(dir, 'inbox.reading');
-  try { await readFile(reading); } catch {
-    try { await rename(join(dir, 'inbox.txt'), reading); } catch { return []; } // ENOENT: 전할 것이 없다
+  const mine = join(dir, `inbox.reading.${process.pid}`);
+  try { await rename(join(dir, 'inbox.reading'), mine); } catch {
+    try { await rename(join(dir, 'inbox.txt'), mine); } catch { return []; } // ENOENT: 전할 것이 없다
   }
-  const lines = (await readFile(reading, 'utf8')).split(/\r?\n/).filter((l) => l.trim());
-  await rm(reading, { force: true });
+  const lines = (await readFile(mine, 'utf8')).split(/\r?\n/).filter((l) => l.trim());
+  await rm(mine, { force: true });
   return lines;
 }
 

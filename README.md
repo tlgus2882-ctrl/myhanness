@@ -42,8 +42,10 @@ pnpm office -- --project <폴더>     # 폴더를 안 쓰면 명령을 친 폴�
 `plugins/harness-office/`가 실제 Claude Code의 신호(훅), 결재 MCP 도구, 상태줄을 앱에 이어 줘요. 개발 중에는 서버를 띄운 뒤 같은 프로젝트에서 이렇게 열어요.
 
 ```bash
-claude --plugin-dir plugins/harness-office
+claude --plugin-dir <이 저장소 경로>/plugins/harness-office
 ```
+
+보고 싶은 프로젝트 폴더에서 실행해요.
 
 - 상태줄은 앱에서 승인해야 걸려요. 마음대로 걸지 않아요.
 - 앱에서 보낸 말은 차례가 끝날 때 전해져요. 이때 터미널에 "Stop hook reported a problem"이 보이는 것은 정상이에요.
