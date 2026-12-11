@@ -283,12 +283,13 @@ export class OfficeCore implements OfficeApi {
     if (toolState(toolId, s.installed, s.disconnected) !== 'connected') throw new Error('연결된 도구가 아니에요');
     const preview = this.denyPreview(tool, '+=');
     assertWritable('.claude/settings.local.json');
+    const warn = (await this.effects.localIgnored()) ? undefined : 'settings.local.json이 .gitignore에 없어요. 커밋하면 다른 사람에게도 적용돼요';
     return this.pending('도구', `${tool.name} 연결 끊기`, preview, async () => {
       if (toolState(toolId, this.state.installed, this.state.disconnected) !== 'connected') throw new Error('연결된 도구가 아니에요');
       await this.commit(() => ({
         disconnected: [...this.state.disconnected, toolId], staff: this.state.staff.map(e => ({ ...e, tools: e.tools.filter(t => t !== toolId) })),
       }), () => this.effects.setDeny(denyRules(this.tool(toolId)), []));
-    });
+    }, warn);
   }
   async requestReconnect(toolId: string) {
     const tool = this.tool(toolId);
