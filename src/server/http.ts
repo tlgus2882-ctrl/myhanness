@@ -148,9 +148,11 @@ export async function startServer(opts: {
       if (!core) return send(res, 404, '없는 주소예요.');
       if (wait) {
         if (method !== 'GET') return send(res, 405, '');
+        let id: string;
+        try { id = decodeURIComponent(wait[1]); } catch { return send(res, 400, '잘못된 주소예요.'); }
         const ac = new AbortController();
         res.on('close', () => ac.abort());
-        const r = await core.waitDecision(decodeURIComponent(wait[1]), opts.decisionWaitMs ?? 180_000, ac.signal);
+        const r = await core.waitDecision(id, opts.decisionWaitMs ?? 180_000, ac.signal);
         return res.destroyed ? undefined : json(res, 200, r);
       }
       if (method !== 'POST') return send(res, 405, '');
