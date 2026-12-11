@@ -35,7 +35,8 @@
   - 모든 `/api/*` 요청에 토큰이 필요하다. 쿠키 `office_token`(HttpOnly, SameSite=Strict, Path=/) 또는 `Authorization: Bearer <토큰>` 헤더로 받는다.
   - 브라우저는 일회용 `?code=`로 처음 열고, 서버가 쿠키로 바꾼 뒤 `/`로 보낸다. 토큰은 URL에 남지 않는다.
   - Host는 `127.0.0.1:<포트>` 또는 `localhost:<포트>`만 받는다. Origin이 있으면 `http://127.0.0.1:<포트>` 또는 `http://localhost:<포트>`만 받는다. 둘 다 어기면 403이다.
-- **`server.json`:** `.claude/harness-office/server.json`에 `{ "port", "token", "pid" }`를 권한 0600으로 쓴다.
+- **`server.json`:** `.claude/harness-office/server.json`에 `{ "port", "token", "pid" }`를 권한 0600으로 쓴다. 토큰은 서버를 다시 띄워도 이 파일의 값을 다시 쓴다(브라우저 쿠키가 계속 맞게). 종료할 때 `pid`만 지우고 파일은 남긴다.
+- **`.claude/harness-office/`:** 서버가 시작할 때마다 이 폴더에 내용이 `*`인 `.gitignore`를 둔다. 토큰이 사용자 저장소에 커밋되지 않게 한다.
 - **안전장치 (ADR 0005):**
   - `.claude/settings.json`은 앱이 쓰지 않는다. 연결 끊기 deny는 `.claude/settings.local.json`의 `permissions.deny`에만 넣고 뺀다(ADR 0010 1번).
   - 깨진 JSON은 덮어쓰지 않고 거부한다. 사용자가 둔 다른 키와 규칙은 그대로 둔다.
@@ -168,14 +169,19 @@
   ```
 - Produces (`src/app/OfficeCore.ts`): `class OfficeCore implements OfficeApi`
   - `constructor(state: OfficeState, effects: Effects, setupAnswers?: TeamFileV1['setupAnswers'])`
-  - `protected set(patch)`: 상태를 바꾸고 알리고 `effects.save`를 부른다. 저장 실패는 기록(log)에 `'저장하지 못했어요: <이유>'`로 남긴다.
+  - `protected set(patch)`: 상태를 바꾸고 알리고 저장을 예약한다. 저장 실패는 기록(log)에 `'저장하지 못했어요: <이유>'`로 남긴다.
+    - 저장은 한 번에 하나만 돈다. 도는 중에 또 바뀌면 끝난 뒤 가장 최근 상태로 한 번 더 저장한다.
+    - `flush(): Promise<void>`는 예약된 저장이 끝날 때까지 기다린다(테스트와 서버 종료용).
   - `protected append(key: string, line: string)`: 콘솔·도구 기록 버퍼. 플랜 07이 쓴다.
   - Mock의 검사·Pending·approve·방·직원·배치 로직은 이 클래스로 옮긴다. 승인의 `apply`는 `() => Promise<void>`다.
   - 바깥 일은 아래 지점에서만 `effects`를 부른다:
     - 설치: `run(install.argv)`. 그다음 직접 추가 CLI면 `detectBins`의 결과를 `bins`에 넣는다.
-    - 삭제: `run(uninstallArgv)`
+    - 삭제: `run(uninstallArgv)`. 끊긴 도구였으면 이어서 `setDeny([], denyRules(tool))`로 그 규칙도 뺀다.
     - 끊기·다시 연결: `setDeny(denyRules(tool), [])` / `setDeny([], denyRules(tool))`
-    - 직원 추가·역할·도구 변경: `writeAgent`
+    - 직원 파일: Claude Code 직원(`limitTools`인 런타임)만 파일을 가진다. 코디네이터는 메인 세션이라 파일이 없다.
+      - 시작 설정이 끝날 때 기본 직원 모두에게 `writeAgent`를 한다.
+      - approve 하나가 직원의 `tools`·`model`·`tool`을 바꾸면, 바뀐 직원마다 `writeAgent`를 한다. 해당하는 경우: 직원 추가, 역할 변경, 도구 토글, MCP 설치, 연결 끊기, 다시 연결, 삭제.
+      - Claude Code가 아닌 프로그램으로 바꾸면 `removeAgent`를 한다.
     - 내보내기: `removeAgent`
     - `sendToCoordinator`: `deliver`
   - effects가 실패하면 상태를 바꾸지 않고, 그 이유로 approve를 reject한다.
@@ -245,7 +251,7 @@
 
 **Files:**
 - Create: `src/server/runner.ts`, `src/server/files.ts`, `src/server/nodeEffects.ts`, `src/server/loadState.ts`
-- Test: `tests/server/node-effects.test.ts`(맨 위 `// @vitest-environment node`), `tests/contract/core-node.test.ts`
+- Test: `tests/server/node-effects.test.ts`, `tests/contract/core-node.test.ts`(둘 다 맨 위 `// @vitest-environment node`)
 
 **Interfaces:**
 - Produces:
@@ -258,7 +264,7 @@
     - `read(rel: string): Promise<string | null>` — 파일이 없으면 null
     - `write(rel: string, text: string, mode?: number): Promise<void>`
       - `assertWritable(rel)`를 통과해야 한다.
-      - 임시 파일에 쓴 뒤 rename한다. 디렉터리가 없으면 만든다.
+      - 임시 파일(이름에 pid와 순번을 넣어 겹치지 않게)에 쓴 뒤 rename한다. 디렉터리가 없으면 만든다.
     - `remove(rel: string): Promise<void>` — 파일이 없어도 오류가 아니다
   - `nodeEffects(root: string, runner: Runner): Effects`
     - `run`: 종료 코드가 0이 아니면 `Error('명령이 실패했어요 (' + argv.join(' ') + ', 종료 코드 ' + code + '): ' + stderr의 마지막 200자)`
@@ -271,6 +277,8 @@
       - 결과 중 `isBinName`을 못 넘는 것은 버린다.
       - 명령이 실패하거나 결과를 읽지 못하면 `[]`
     - `setDeny`: `settings.local.json`을 읽어 `editDeny` 결과로 쓴다. 깨진 파일이면 그 오류로 reject하고 쓰지 않는다.
+    - `localIgnored(): Promise<boolean>`(Effects에 추가): `['git', 'check-ignore', '-q', '.claude/settings.local.json']`가 0이면 true다. git 저장소가 아니면 true로 본다.
+      - OfficeCore는 연결 끊기 미리보기를 만들 때 이 값이 false면 `warn`에 `settings.local.json이 .gitignore에 없어요. 커밋하면 다른 사람에게도 적용돼요`를 넣는다.
     - `writeAgent`/`removeAgent`: `agentPath`, `agentMarkdown`
     - `save`: `toFiles`의 두 파일을 쓴다.
     - `deliver`: `inbox.txt`에 `text`의 줄바꿈을 공백으로 바꾼 한 줄을 붙인다.
@@ -301,6 +309,11 @@
   - `'직원 추가는 에이전트 파일을, 내보내기는 삭제를'`
   - `'상태 변경은 팀 파일과 local.json에 저장되고 다시 읽힌다'`: 방을 하나 추가한 뒤 `loadState`로 다시 읽으면 그 방이 있다.
   - `'깨진 팀 파일이면 loadState가 거절'`
+  - `'MCP를 설치하면 리뷰어 에이전트 파일에 mcp__<id>가 생긴다'`
+  - `'Codex로 바꾼 직원은 에이전트 파일이 지워진다'`
+  - `'끊긴 도구를 삭제하면 settings.local.json의 그 규칙도 빠진다'`
+  - `'연달아 바뀌어도 마지막 상태가 저장된다'`: approve 셋을 기다리지 않고 연달아 부른 뒤 `flush()` → 팀 파일이 마지막 상태와 같다.
+  - `'gitignore에 없는 settings.local.json이면 끊기 미리보기에 경고'`: `git check-ignore`가 code 1.
 - [ ] **Step 2:** `tests/contract/core-node.test.ts`에서 임시 프로젝트를 만든다.
   - 팀 파일은 시작 설정이 끝난 상태로 미리 쓰고, `local.json`의 installed는 `['github']`로 둔다.
   - 거기에 `officeContract('core+node', …)`를 돌린다. FakeRunner는 모든 명령에 code 0을 돌려준다.
@@ -330,12 +343,15 @@
     - `GET /api/events`: `text/event-stream`이다. `event: state`로 상태가 바뀔 때마다 전체 상태를 보내고, 15초마다 주석 줄로 살아 있음을 알린다.
     - `GET /api/watch?kind=console|tool&id=<id>`: `event: lines`로 watch 콜백 값을 보낸다.
     - `GET /api/health`: 인증이 필요하고 `{ ok: true }`를 돌려준다.
+    - `POST /api/code`: Bearer 토큰만 받고(쿠키로는 안 됨), `{ code }`로 새 일회용 코드를 돌려준다.
+  - `close()`는 열린 이벤트 스트림까지 끊는다(`server.closeAllConnections()`).
   - 보안 헤더: `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, CSP `default-src 'self'`. CORS 헤더는 보내지 않는다.
   - `main.ts`: `node dist/server/main.js [--project <폴더>]`(기본은 현재 폴더)
-    - `server.json`의 pid가 살아 있고 `GET /api/health`(인증 필요)가 응답하면, 새 코드를 받는 대신 그 서버 주소를 출력한다. 이 경우 일회용 코드는 출력하지 않고 "이미 실행 중"이라고 알린다.
-    - 아니면 `crypto.randomBytes(32)` 토큰으로 서버를 띄우고 `server.json`을 0600으로 쓴다.
+    - `server.json`의 pid가 살아 있고 `GET /api/health`(Bearer 토큰)가 응답하면 새로 띄우지 않는다. 대신 `POST /api/code`(Bearer 토큰)로 새 일회용 코드를 받아 "이미 실행 중"과 함께 그 주소를 출력한다.
+    - 아니면 `server.json`의 토큰(없으면 `crypto.randomBytes(32)`의 hex)으로 서버를 띄우고 `server.json`을 0600으로 쓴다.
+    - `.claude/harness-office/.gitignore`(내용 `*`)를 둔다.
     - 마지막에 `http://127.0.0.1:<포트>/?code=<코드>`를 한 줄로 출력한다.
-    - 종료 신호를 받으면 `server.json`을 지운다.
+    - 종료 신호를 받으면 `server.json`에서 `pid`만 지운다(토큰은 남긴다).
 
 - [ ] **Step 1: 실패하는 테스트** (`startServer`에 Mock을 넣고 포트 0으로 띄운다):
   - `'토큰 없이 /api/call과 /api/events는 403'`
@@ -347,6 +363,8 @@
   - `'call은 OfficeApi 결과와 오류를 그대로 돌려준다'`: `getState`는 ok, `approve('nope')`는 `ok:false`이고 error에 `모르는 승인`이 들어간다.
   - `'events는 상태가 바뀌면 state를 보낸다'`: 쿠키로 스트림을 연 뒤 `addRoom`을 부르면, 새 방이 든 `event: state`가 도착한다.
   - `'127.0.0.1에만 묶인다'`: `server.address().address === '127.0.0.1'`
+  - `'api/code는 Bearer로만 새 코드를 준다'`: 쿠키로는 403, Bearer로는 받은 코드로 쿠키를 얻는다.
+  - `'close는 열린 이벤트 스트림이 있어도 끝난다'`.
 - [ ] **Step 2:** `pnpm vitest run tests/server/http.test.ts`. FAIL.
 - [ ] **Step 3:** `node:http`로 구현한다. 토큰 비교는 `crypto.timingSafeEqual`로 한다.
 - [ ] **Step 4:** PASS, 전체 `pnpm test` PASS.
@@ -369,6 +387,7 @@
   - `subscribe`: 첫 구독 때 `fetch('/api/events')`의 본문 스트림을 줄 단위로 읽어 `event: state`를 콜백에 넘긴다(EventSource를 쓰지 않는다).
     - 스트림이 끝나거나 오류가 나면 `retryMs`(기본 1000) 뒤 다시 연다.
     - 다시 연 직후 `getState()`를 불러 그 결과를 구독자에게 한 번 보낸다(재시작 동안 놓친 변경을 채운다).
+    - 다시 열 때 401·403이면 재시도를 멈추고, 구독자 상태의 `log`에 대화 줄 `서버 주소가 바뀌었어요. 터미널의 새 주소로 다시 열어 주세요`를 더해 한 번 보낸다.
     - 마지막 구독이 풀리면 스트림을 닫는다.
   - `watchConsole`·`watchToolLog`: `/api/watch`를 같은 방식으로 읽는다.
   - `main.tsx`: `import.meta.env.VITE_ADAPTER === 'remote'`면 `new RemoteOfficeApi()`, 아니면 지금처럼 `MockOfficeApi` + `start()`다(`pnpm dev`는 Mock 그대로).
@@ -377,8 +396,9 @@
   - `remote.test.ts`: 임시 프로젝트 위의 `OfficeCore + nodeEffects(FakeRunner)`로 `startServer`를 띄운다. `officeContract('remote', …)`를 `RemoteOfficeApi({ base, headers: Bearer })`로 돌린다.
   - `remote-reconnect.test.ts`의 `'서버가 다시 뜨면 다시 붙고 상태를 다시 읽는다'`:
     - 서버 A를 띄우고 subscribe한 뒤 닫는다.
-    - 같은 포트에 서버 B를 띄운다. B의 상태에는 방이 하나 더 있다.
+    - 같은 포트, 같은 토큰으로 서버 B를 띄운다. B의 상태에는 방이 하나 더 있다.
     - 3초 안에 구독자가 그 방이 든 상태를 받는다.
+  - `'토큰이 바뀐 서버면 재시도를 멈추고 안내한다'`: B를 다른 토큰으로 띄우면, 구독자가 그 안내 줄이 든 상태를 받고 이후 요청이 더 가지 않는다.
 - [ ] **Step 2:** `pnpm vitest run tests/contract tests/adapters/remote-reconnect.test.ts`. FAIL.
 - [ ] **Step 3:** 구현한다.
 - [ ] **Step 4:** PASS, 전체 `pnpm test`와 `pnpm exec tsc --noEmit -p .`가 PASS한다.
@@ -387,7 +407,7 @@
 ### Task 8: 빌드, 실제 서버 스모크, 문서
 
 **Files:**
-- Create: `tests/e2e/server.spec.ts`
+- Create: `tests/e2e-server/server.spec.ts`, `playwright.server.config.ts`(`webServer` 없음, `testDir: 'tests/e2e-server'`, timeout 60000)
 - Modify: `README.md`(실행 방법, 진행 표, 다음에 할 일에 플랜 07·08)
 
 **Interfaces:**
@@ -395,7 +415,6 @@
 
 - [ ] **Step 1: 스모크 테스트.** `tests/e2e/server.spec.ts`:
   - `beforeAll`:
-    - `pnpm build`를 실행한다.
     - `mkdtemp` 프로젝트를 만들고, 시작 설정이 끝난 팀 파일과 `local.json`의 installed `[]`를 쓴다. installed가 이미 있으므로 감지 명령은 돌지 않는다.
     - `node dist/server/main.js --project <tmp>`를 띄우고, 출력의 URL을 읽는다.
   - 테스트 `'실제 서버로 열고 방을 추가하면 팀 파일에 남는다'`:
@@ -404,11 +423,12 @@
     - `<tmp>/.claude/harness-team.json`에 그 방 이름이 있다.
   - `afterAll`: 서버를 멈추고 임시 폴더를 지운다. 브라우저 창을 닫는다(하네스 웹·앱 규칙).
   - 이 테스트는 패키지를 설치하지 않는다.
-- [ ] **Step 2:** `pnpm exec playwright test tests/e2e/server.spec.ts`. 처음에는 FAIL(빌드나 연결 문제가 있으면 여기서 드러난다), 고친 뒤 PASS.
-  - 5173·5174에 다른 dev 서버가 떠 있어도 이 테스트는 자기 포트(0)를 쓴다.
+- [ ] **Step 2:** `package.json`에 `"e2e:server": "pnpm build && playwright test -c playwright.server.config.ts"`를 더하고 `pnpm e2e:server`. 처음에는 FAIL(빌드나 연결 문제가 있으면 여기서 드러난다), 고친 뒤 PASS.
+  - dev 서버를 띄우지 않으므로 5173의 다른 dev 서버와 부딪히지 않는다.
+  - 첫 빌드 뒤 `grep -r 'data:' dist/web`에 걸리는 것이 있으면 CSP에 `img-src 'self' data:`를 더한다(스프라이트가 깨지지 않게).
 - [ ] **Step 3: README.**
   - "실제 서버로 열기"에 `pnpm build`와 `pnpm office -- --project <폴더>`를 적고, 출력된 주소를 브라우저로 연다고 쓴다.
   - 진행 표에 "백엔드 1(서버·실제 어댑터) 완료"를 넣는다.
   - "다음에 할 일"에 플랜 07(신호)·08(다른 AI·플러그인)을 넣는다.
-- [ ] **Step 4:** `pnpm test`, `pnpm exec tsc --noEmit -p .`, `pnpm e2e`(기존 + 새 스모크)가 모두 PASS한다.
+- [ ] **Step 4:** `pnpm test`, `pnpm exec tsc --noEmit -p .`, `pnpm e2e`, `pnpm e2e:server`가 모두 PASS한다.
 - [ ] **Step 5: 커밋** `test: 실제 서버 스모크와 실행 안내`
