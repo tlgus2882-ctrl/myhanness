@@ -25,12 +25,12 @@ const server = async (project: string, decisionWaitMs: number) => {
 const mcp = (project: string) => {
   const c: ChildProcess = spawn(process.execPath, [SCRIPT], { env: { ...process.env, CLAUDE_PROJECT_DIR: project }, stdio: ['pipe', 'pipe', 'ignore'] });
   cleanups.push(() => c.kill());
-  let buf = ''; const waiting = new Map<number, (m: any) => void>(); const seen = new Map<number, any>(); let id = 0;
+  const lines: any[] = []; let buf = ''; const waiting = new Map<number, (m: any) => void>(); const seen = new Map<number, any>(); let id = 0;
   c.stdout!.on('data', (d) => {
     buf += d; let i;
     while ((i = buf.indexOf('\n')) >= 0) {
       const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
-      seen.set(m.id, m); waiting.get(m.id)?.(m);
+      seen.set(m.id, m); lines.push(m); waiting.get(m.id)?.(m);
     }
   });
   const exited = new Promise<number | null>((r) => c.on('close', r));
@@ -40,7 +40,7 @@ const mcp = (project: string) => {
     return new Promise<any>((r) => { if (seen.has(n)) r(seen.get(n)); else waiting.set(n, r); });
   };
   const ask = (a: unknown) => req('tools/call', { name: 'ask_decision', arguments: a });
-  return { c, req, ask, exited };
+  return { c, req, ask, exited, lines, raw: (l: string) => c.stdin!.write(l + '\n'), id: () => id };
 };
 const args = { question: '어느 쪽?', cards: cards(2), risky: false };
 const text = (m: any) => m.result.content[0].text;
@@ -100,5 +100,31 @@ describe('결재 MCP 서버', () => {
     expect(await m.exited).toBe(0);
     await until(() => !!((s.core as any).state.decisions as any[]).find(d => d.source === 'claude')?.movedToChat);
     expect(((s.core as any).state.decisions as any[]).find(d => d.source === 'claude')?.movedToChat).toBe(true);
+  });
+
+  it('ping은 기다리는 중에도 바로 답한다', async () => {
+    const p = await tmpProject(); const s = await server(p, 5000); const m = mcp(p);
+    void m.ask(args);
+    await until(() => ((s.core as any).state.decisions as any[]).some(d => d.source === 'claude'));
+    expect((await m.req('ping')).result).toEqual({});
+  });
+
+  it('객체가 아닌 줄은 무시한다', async () => {
+    const m = mcp(await tmpProject());
+    for (const l of ['null', '5', '[1]']) m.raw(l);
+    expect((await m.req('tools/list')).result.tools).toHaveLength(1);
+    expect(m.lines).toHaveLength(1);
+  });
+
+  it('notifications/cancelled는 호출을 끊고 응답하지 않는다', async () => {
+    const p = await tmpProject(); const s = await server(p, 5000); const m = mcp(p);
+    void m.ask(args); const rid = m.id();
+    await until(() => ((s.core as any).state.decisions as any[]).some(d => d.source === 'claude'));
+    await new Promise((r) => setTimeout(r, 200));
+    m.raw(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: rid } }));
+    await until(() => !!((s.core as any).state.decisions as any[]).find(d => d.source === 'claude')?.movedToChat);
+    expect(((s.core as any).state.decisions as any[]).find(d => d.source === 'claude')?.movedToChat).toBe(true);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(m.lines.some((x) => x.id === rid)).toBe(false);
   });
 });

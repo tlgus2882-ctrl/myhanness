@@ -21,8 +21,9 @@ const TOOL = {
 const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
 const out = (text, isError) => ({ content: [{ type: 'text', text }], ...(isError ? { isError } : {}) });
 const ac = new AbortController();
+const inflight = new Map(); // requestId -> AbortController
 
-const ask = async (args) => {
+const ask = async (args, ac) => {
   try {
     const dir = join(process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), '.claude', 'harness-office', 'server.json');
     const { port, token } = JSON.parse(readFileSync(dir, 'utf8'));
@@ -46,9 +47,17 @@ const ask = async (args) => {
 process.stdin.on('end', () => { ac.abort(); setTimeout(() => process.exit(0), 50); });
 createInterface({ input: process.stdin }).on('line', async (line) => {
   let m; try { m = JSON.parse(line); } catch { return; }
+  if (m === null || typeof m !== 'object' || Array.isArray(m)) return;
+  if (m.method === 'notifications/cancelled') return inflight.get(m.params?.requestId)?.abort();
   if (m.id === undefined || !m.method) return; // 알림·응답
+  if (m.method === 'ping') return send({ id: m.id, result: {} });
   if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'harness-office-decision', version: '0.0.1' } } });
   else if (m.method === 'tools/list') send({ id: m.id, result: { tools: [TOOL] } });
-  else if (m.method === 'tools/call' && m.params?.name === 'ask_decision') send({ id: m.id, result: await ask(m.params.arguments) });
+  else if (m.method === 'tools/call' && m.params?.name === 'ask_decision') {
+    const c = new AbortController(); inflight.set(m.id, c);
+    ac.signal.addEventListener('abort', () => c.abort());
+    const r = await ask(m.params.arguments, c); inflight.delete(m.id);
+    if (!c.signal.aborted) send({ id: m.id, result: r }); // 취소된 호출엔 응답하지 않는다
+  }
   else send({ id: m.id, error: { code: -32601, message: 'Method not found' } });
 });
