@@ -8,6 +8,7 @@ import type { WindowSpec } from './windows';
 import { workRooms } from '../domain/rooms';
 import { canMove, removable, suggestRoom, type Role } from '../domain/team';
 import { FormWindow, type Field } from './FormWindow';
+import { previewAddEmployee, previewAddRuntime } from '../domain/previews';
 
 const ADD = '__add';
 export const ROLE_LABEL: Partial<Record<Role, string>> = { reviewer: '리뷰어', advisor: '어드바이저', operator: '오퍼레이터' };
@@ -28,7 +29,7 @@ export function AddEmployee({ api, state, onClose }: { api: OfficeApi; state: Of
   const roomName = (id: string) => state.rooms.find(r => r.id === id)?.name ?? id;
   return (
     <FormWindow title="직원 추가" fields={fields} okLabel="직원 추가" onClose={onClose}
-      preview={v => [`${v.name || '(이름 없음)'} (${ROLE_LABEL[v.role as Role]}) · ${v.tool} / ${v.model} · ${roomName(v.room)}`]}
+      preview={v => [`${v.name || '(이름 없음)'} (${ROLE_LABEL[v.role as Role]}) · ${v.tool} / ${v.model} · ${roomName(v.room)}`, ...previewAddEmployee({ role: v.role as Role, name: v.name, model: v.model, room: v.room, id: '(새 id)' }, state.rooms)]}
       onOk={async v => { const p = await api.requestAddEmployee({ role: v.role as Role, name: v.name, tool: v.tool, model: v.model, room: v.room }); await api.approve(p.approvalId); onClose(); }} />
   );
 }
@@ -44,7 +45,7 @@ export function AddRuntime({ api, onClose }: { api: OfficeApi; onClose: () => vo
   ];
   return (
     <FormWindow title="다른 AI 추가" fields={fields} okLabel="확인" onClose={onClose} warn="로그인과 API 키는 그 프로그램에서 직접 설정해요"
-      preview={v => [`${v.name || '(이름 없음)'} · ${v.cmd || '(명령 없음)'} · 진행 신호 ${v.signal}`]}
+      preview={v => [`${v.name || '(이름 없음)'} · ${v.cmd || '(명령 없음)'} · 진행 신호 ${v.signal}`, ...previewAddRuntime({ name: v.name || '(이름 없음)', argv: (v.cmd.trim() || '(명령 없음)').split(/\s+/), models: [], signal: v.signal as 'json' | 'text', limitTools: false })]}
       onOk={async v => { const p = await api.requestAddRuntime({ name: v.name, cmd: v.cmd, signal: v.signal as 'json' | 'text', models: v.models }); await api.approve(p.approvalId); onClose(); }} />
   );
 }
@@ -128,7 +129,7 @@ export function RemoveEmployees({ api, state, ids, onClose }: { api: OfficeApi; 
       {!left.some(e => e.role === 'reviewer') && gone.some(e => e.role === 'reviewer') && <p>리뷰 요청은 코디네이터가 받아요</p>}
       {!left.some(e => e.role === 'advisor') && gone.some(e => e.role === 'advisor') && <p>상담 요청은 코디네이터가 받아요</p>}
       {p.warn && <p className="note">{p.warn}</p>}
-      <Confirm label="내보내기" run={() => api.approve(p.approvalId)} onClose={onClose} />
+      <Confirm key={p.approvalId} label="내보내기" run={() => api.approve(p.approvalId)} onClose={onClose} retry={() => api.requestRemoveEmployees(sel).then(setP)} />
     </Window>
   );
 }

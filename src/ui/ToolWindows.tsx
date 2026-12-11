@@ -9,14 +9,16 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const preStyle = { color: THEME.ink, background: THEME.paper, padding: 6, whiteSpace: 'pre-wrap' } as const;
 
 /** 확인 버튼 하나 + 취소. 끝날 때까지 버튼을 잠근다 (실패하면 다시 풀린다). */
-export function Confirm({ label, run, onClose, disabled }: { label: string; run: () => Promise<void>; onClose: () => void; disabled?: boolean }) {
+export function Confirm({ label, run, onClose, disabled, retry }: { label: string; run: () => Promise<void>; onClose: () => void; disabled?: boolean; retry?: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const go = async () => { setBusy(true); try { await run(); onClose(); } catch (e) { setErr(msg(e)); setBusy(false); } };
+  // 실패한 승인은 버려졌으니 같은 승인으로 다시 누르지 않고 새로 요청한다
+  const again = async () => { setBusy(true); setErr(''); try { await retry!(); } catch (e) { setErr(msg(e)); setBusy(false); } };
   return (
     <>
       {err && <p role="alert" className="note">{err}</p>}
-      <div className="actions"><button disabled={busy || disabled} onClick={go}>{label}</button><button onClick={onClose}>취소</button></div>
+      <div className="actions">{retry && err ? <button disabled={busy} onClick={again}>다시 요청</button> : <button disabled={busy || disabled} onClick={go}>{label}</button>}<button onClick={onClose}>취소</button></div>
     </>
   );
 }
@@ -35,7 +37,7 @@ function RequestWindow({ api, title, request, label, onClose }: { api: OfficeApi
     <Window title={title} onClose={onClose}>
       {p && <PendingView p={p} />}
       {err && <p role="alert" className="note">{err}</p>}
-      {p ? <Confirm label={label} run={() => api.approve(p.approvalId)} onClose={onClose} />
+      {p ? <Confirm key={p.approvalId} label={label} run={() => api.approve(p.approvalId)} onClose={onClose} retry={async () => setP(await req.current())} />
         : <div className="actions"><button onClick={onClose}>{err ? '닫기' : '취소'}</button></div>}
     </Window>
   );
@@ -59,7 +61,10 @@ export function FurnitureWindow({ api, state, placementId, open, onClose }: Ctx 
   const toolId = pl?.toolId, level = state.displayLevel;
   useEffect(() => { if (!toolId || level < 2) return; return api.watchToolLog(toolId, setLines); }, [api, toolId, level]);
   const [busy, setBusy] = useState(false);
+  const [bin, setBin] = useState('');
+  const [binErr, setBinErr] = useState('');
   if (!pl) return null;
+  const tool = state.tools.find(t => t.id === pl.toolId);
   const on = toolState(pl.toolId, state.installed, state.disconnected) === 'connected';
   const name = nameOf(state, pl.toolId), room = state.rooms.find(r => r.id === pl.room)?.name ?? pl.room;
   const go = (action: 'disconnect' | 'reconnect' | 'delete') => open({ kind: 'toolState', toolId: pl.toolId, action });
@@ -69,6 +74,12 @@ export function FurnitureWindow({ api, state, placementId, open, onClose }: Ctx 
       <div role="log" aria-label="기록">
         {level < 2 ? <p>표시 단계 2 이상에서 보여요</p> : lines.length ? lines.map((l, i) => <div key={i}>{l}</div>) : <p>아직 기록이 없어요</p>}
       </div>
+      {tool?.custom && tool.install.via === 'cli' && !tool.bins?.length && <>
+        <p className="note">실행 명령 이름을 알아내지 못했어요. 이름을 적어야 연결 끊기를 쓸 수 있어요</p>
+        <div className="field"><label htmlFor="bin-name">실행 명령 이름</label><input id="bin-name" value={bin} onChange={e => setBin(e.target.value)} />
+          <button disabled={!bin.trim()} onClick={() => api.setToolBins(tool.id, bin.trim().split(/[\s,]+/)).then(() => setBinErr(''), e => setBinErr(msg(e)))}>이름 저장</button></div>
+        {binErr && <p role="alert" className="note">{binErr}</p>}
+      </>}
       <div className="actions">
         <button disabled={busy} onClick={async () => { setBusy(true); try { await api.unplace(pl.id); onClose(); } catch { setBusy(false); } }}>이 자리에서 치우기</button>
         <button onClick={() => go(on ? 'disconnect' : 'reconnect')}>{on ? '연결 끊기…' : '다시 연결…'}</button>

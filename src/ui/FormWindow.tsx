@@ -37,7 +37,7 @@ export function FormWindow({ title, fields, preview, okLabel, onOk, onClose, war
           {f.hint && <small id={`${id}${f.key}h`}> {f.hint}</small>}
         </div>
       ))}
-      <section aria-label="바뀔 것"><b>바뀔 것</b><ul>{preview(v).map((l, i) => <li key={i}>{l}</li>)}</ul></section>
+      <section aria-label="바뀔 것"><b>바뀔 것</b><ul>{preview(v).map((l, i) => <li key={i} style={{ whiteSpace: 'pre-wrap' }}>{l}</li>)}</ul></section>
       {warn && <p className="note">{warn}</p>}
       {err && <p role="alert" className="note">{err}</p>}
       <div className="actions"><button disabled={busy} onClick={ok}>{okLabel}</button><button onClick={onClose}>취소</button></div>

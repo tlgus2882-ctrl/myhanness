@@ -3,6 +3,7 @@ import type { OfficeApi, OfficeState } from '../app/OfficeApi';
 import { workRooms, type RoomKind } from '../domain/rooms';
 import { suggestRoom } from '../domain/team';
 import { FormWindow } from './FormWindow';
+import { previewRemoveRooms } from '../domain/previews';
 import { Window } from './Window';
 
 interface Ctx { api: OfficeApi; state: OfficeState; onClose: () => void }
@@ -64,7 +65,6 @@ export function RemoveRooms({ api, state, onClose }: Ctx) {
     setErr(''); setMoves(Object.fromEntries(movers.map(e => [e.id, suggestRoom(e.role, state.rooms, gone)!]))); setStep(2);
   };
   const ok = async () => { setBusy(true); try { const p = await api.requestRemoveRooms(picked, moves); await api.approve(p.approvalId); onClose(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false); } };
-  const names = picked.map(id => state.rooms.find(r => r.id === id)?.name).join(', ');
   return (
     <Window title="방 제거" onClose={onClose}>
       {step === 1 ? <>
@@ -76,7 +76,7 @@ export function RemoveRooms({ api, state, onClose }: Ctx) {
         <div className="actions"><button onClick={next}>선택한 방 제거</button><button onClick={onClose}>취소</button></div>
       </> : <>
         <b>정말 지울까요?</b>
-        <p>지울 방: {names}</p>
+        <section aria-label="바뀔 것"><b>바뀔 것</b><ul>{previewRemoveRooms(picked, moves, state.rooms, state.staff).map((l, i) => <li key={i}>{l}</li>)}</ul></section>
         <p>치워질 가구 {state.placements.filter(p => gone.has(p.room)).length}개</p>
         {movers.length > 0 && <p>직원 {movers.length}명은 어디로 갈까요?</p>}
         {movers.map(e => (
