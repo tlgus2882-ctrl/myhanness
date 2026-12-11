@@ -3,7 +3,7 @@ import type { RoomId } from './rooms';
 export interface ToolEntry {
   id: string; name: string; category: 'docs' | 'chat' | 'code' | 'deploy' | 'db' | 'other';
   install: { via: 'cli' | 'mcp'; argv: string[] };
-  home: RoomId; custom?: boolean; pkg?: string;
+  home: RoomId; custom?: boolean; pkg?: string; bins?: string[]; // bins: 직접 추가한 CLI의 실행 명령 이름
 }
 export type ToolState = 'connected' | 'disconnected' | 'uninstalled';
 export interface Placement { id: string; toolId: string; room: RoomId; at?: [number, number] }
@@ -18,6 +18,13 @@ const stripVersion = (p: string) => p.replace(/(?<=.)@.*$/, ''); // keeps a lead
 export function denyRule(tool: ToolEntry): string {
   if (tool.install.via === 'mcp') return `mcp__${tool.id}`;
   return `Bash(${tool.custom ? tool.name : tool.install.argv.at(-1)} *)`;
+}
+
+export function denyRules(tool: ToolEntry): string[] {
+  if (tool.install.via === 'mcp') return [`mcp__${tool.id}`];
+  if (!tool.custom) return [denyRule(tool)];
+  if (!tool.bins?.length) throw new Error('실행 명령 이름을 몰라 연결을 끊을 수 없어요. 도구 창에서 이름을 적어 주세요');
+  return tool.bins.map(b => `Bash(${b} *)`);
 }
 
 export function uninstallArgv(tool: ToolEntry): string[] | null {

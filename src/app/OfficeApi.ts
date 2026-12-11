@@ -25,6 +25,7 @@ export interface OfficeApi {
   answer(decisionId: string, cardId: string): Promise<{ accepted: boolean }>;
   answerText(decisionId: string, text: string): Promise<{ accepted: boolean }>;
   sendToCoordinator(text: string): Promise<void>; // 못 전하면 reject(이유)
+  // 구독하자마자 지금까지 쌓인 줄을 한 번 보낸다(subscribe와 다르다).
   watchConsole(employeeId: string, fn: (lines: string[]) => void): () => void;
   watchToolLog(toolId: string, fn: (lines: string[]) => void): () => void;
   assignRole(employeeId: string, change: { model?: string; tool?: string }): Promise<void>;
@@ -38,12 +39,15 @@ export interface OfficeApi {
   unplace(placementId: string): Promise<void>;
   requestInstall(toolId: string, roomId?: RoomId): Promise<Pending>; // context7 버전 확인 불가면 reject
   requestCustomInstall(command: string): Promise<Pending>; // parseInstall 실패·이름 중복이면 reject
+  requestStatusLine(on: boolean): Promise<Pending>; // 상태줄 걸기/끄기. 걸 수 없는 환경이면 reject
   requestDisconnect(toolId: string): Promise<Pending>; requestReconnect(toolId: string): Promise<Pending>;
   requestDelete(toolId: string): Promise<Pending>;
+  setToolBins(toolId: string, bins: string[]): Promise<void>; // 직접 추가한 CLI의 실행 명령 이름. 아니면 reject
   requestAddEmployee(input: { role: Role; name: string; tool: string; model: string; room: RoomId }): Promise<Pending>;
   requestRemoveEmployees(ids: string[]): Promise<Pending>;
   requestAddRuntime(input: { name: string; cmd: string; signal: 'json' | 'text'; models: string }): Promise<Pending>;
   requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>): Promise<Pending>;
   approve(approvalId: string): Promise<void>; // 모르는 id·재사용 id는 reject
   setDisplayLevel(level: 1 | 2 | 3): Promise<void>;
+  stopWork(employeeId: string): Promise<void>; // 일하지 않는 직원이면 아무 일도 없다
 }

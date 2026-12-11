@@ -4,7 +4,11 @@ export interface Runtime { name: string; argv: string[]; models: string[]; signa
 export const DEFAULT_RUNTIMES: Runtime[] = [
   { name: 'Claude Code', argv: ['claude', '-p'], models: ['Sonnet', 'Opus', 'Haiku'], signal: 'json', limitTools: true },
   { name: 'Codex', argv: ['codex', 'exec'], models: [DEFAULT_MODEL], signal: 'json', limitTools: false },
+  { name: 'Gemini', argv: ['gemini'], models: [DEFAULT_MODEL], signal: 'json', limitTools: false },
 ];
+
+export const withDefaultRuntimes = (saved: Runtime[]): Runtime[] =>
+  [...saved, ...DEFAULT_RUNTIMES.filter(d => !saved.some(r => r.name === d.name))];
 
 export function validateRuntime(input: { name: string; cmd: string; signal: 'json' | 'text'; models: string }, existing: Runtime[]): Runtime | { error: string } {
   const name = input.name.trim(), cmd = input.cmd.trim();

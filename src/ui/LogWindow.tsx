@@ -12,7 +12,7 @@ export function LogWindow({ state, onClose }: { state: OfficeState; onClose: () 
     <Window title="기록" onClose={onClose}>
       <div className="actions">{KINDS.map(k => <button key={k} aria-pressed={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k}</button>)}</div>
       <div className="field"><input aria-label="기록 검색" value={q} onChange={e => setQ(e.target.value)} /></div>
-      <ul>{filterLog(state.log, kind, q).map((l, i) => <li key={i}>[{l.kind}] {l.text}</li>)}</ul>
+      <ul>{filterLog(state.log, kind, q).map((l, i) => <li key={i}>[{l.kind}] {l.text}{l.waiting !== undefined && ` ${l.waiting ? '대기 중' : '전달됨'}`}</li>)}</ul>
     </Window>
   );
 }
