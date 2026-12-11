@@ -10,7 +10,7 @@ Claude Code·Codex가 아닌 AI CLI도 사무실 직원으로 돌릴 수 있는�
 
 - `npm install -g @google/gemini-cli@0.73.0`으로 설치했다(사용자 승인). 로그인은 사용자가 직접 했다. 설치 때 `@github/keytar`, `node-pty`의 설치 스크립트는 건너뛰었다. 비대화형 실행에는 문제가 없었다.
 - `spikes/04-other-ai-cli/run.mjs`: `gemini`를 셸 없이 `spawn`의 인자 배열로 띄운다. 넘기는 인자는 `-p <프롬프트> -o <형식> --approval-mode auto_edit --skip-trust [-m <모델>]`이다. 출력 줄마다 도착 시각과 JSON 키 모양만 적는다(값, 사용량 숫자는 적지 않는다).
-- 프롬프트는 "hello.txt를 만들고 hi를 써라, 그다음 '완료'라고만 답해라"이다. 스크래치 폴더에서 `stream-json`, `json`, `text`를 한 번씩 돌렸다. `--skip-trust`는 이번 실행만 폴더를 신뢰하고 설정 파일에 남기지 않는다.
+- 프롬프트는 "hello.txt를 만들고 hi를 써라, 그다음 '완료'라고만 답해라"이다. 스크래치 폴더에서 `stream-json`, `json`, `text`를 한 번씩 돌렸다. `--skip-trust`는 이번 실행만 폴더를 신뢰한다. 실행 뒤 `~/.gemini/trustedFolders.json`에 스크래치 경로가 없음을 확인했다.
 - 첫 실행은 모델을 지정하지 않고 `stream-json`으로 돌렸는데, API 혼잡(503) 뒤 할당량 오류로 실패했다. 실패할 때의 모양도 함께 적는다.
 
 재현:
