@@ -1279,7 +1279,7 @@ var OfficeCore = class {
 		const { decision, accepted } = run(d);
 		if (!accepted) return { accepted };
 		const ans = decision.answer;
-		this.note("결재", `${d.question} → ${ans.text ?? d.cards.find((c) => c.id === ans.cardId).label}`, d.source !== "claude");
+		const note = () => this.note("결재", `${d.question} → ${ans.text ?? d.cards.find((c) => c.id === ans.cardId).label}`, d.source !== "claude");
 		const rest = () => this.state.decisions.filter((x) => x.id !== id);
 		if (d.source === "claude") {
 			const a = decision.answer;
@@ -1287,11 +1287,13 @@ var OfficeCore = class {
 			this.set({ decisions: rest() }, false);
 			if (w) w({ answer: a.text !== void 0 ? `사용자가 직접 적은 답: ${a.text}` : `사용자가 고른 카드: ${d.cards.find((c) => c.id === a.cardId).label} (id: ${a.cardId})` });
 			else await this.deliverMessage(`결재 "${d.question}"의 답: ${a.text ?? d.cards.find((c) => c.id === a.cardId).label}`);
+			note();
 			return { accepted };
 		}
 		const i = SETUP.findIndex((s) => `setup-${s.id}` === id);
 		if (i < 0) {
 			this.set({ decisions: rest() });
+			note();
 			return { accepted };
 		}
 		const a = decision.answer;
@@ -1312,6 +1314,7 @@ var OfficeCore = class {
 			progress: 0,
 			staff: this.withTools(createStaff(teamSize ?? "small"))
 		}));
+		note();
 		return { accepted };
 	}
 	askDecision(input) {
