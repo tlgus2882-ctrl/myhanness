@@ -65,4 +65,6 @@ const RUNNERS = new Set(['sh', 'bash', 'zsh', 'fish', 'node', 'python', 'python3
 export const runsProjectContent = (argv: string[]): boolean =>
   argv.slice(1).some(a => a.startsWith('./') || a.startsWith('../')) ||
   (!!argv[0]?.includes('/') && !argv[0].startsWith('/')) ||
-  (RUNNERS.has(last(argv[0] ?? '')) && argv.slice(1).some(a => a === '-c' || a === '-e' || a === '--eval'));
+  (RUNNERS.has(last(argv[0] ?? '')) && argv.slice(1).some(a => a === '-c' || a === '-e' || a === '--eval' || a === '-m' || a.includes('/') || /\.(js|mjs|cjs|ts|sh|py|rb|pl)$/.test(a))) ||
+  ['npx', 'pnpx', 'make'].includes(last(argv[0] ?? '')) ||
+  (['npm', 'pnpm', 'yarn'].includes(last(argv[0] ?? '')) && ['run', 'exec', 'test', 'start', 'x', 'dlx'].includes(argv[1] ?? ''));
