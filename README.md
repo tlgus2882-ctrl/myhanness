@@ -2,7 +2,7 @@
 
 Claude Code로 일하는 AI 팀을 **사무실 화면**으로 보여 주는 앱과, 그 팀을 꾸리는 규칙인 **내 하네스 구조**(my-harness 플러그인)를 함께 담은 저장소예요.
 
-- **사무실 화면(하네스 오피스):** 에이전트가 역할별 직원으로 보이고, 결정할 것은 결재함에 카드로 올라와요. 경영 시뮬레이션 게임처럼 방을 짓고, 도구를 가구로 놓고, 직원을 옮겨요. 지금은 **프로토타입 2차**이고 실제 Claude Code 대신 **Mock API**로 돌아가요.
+- **사무실 화면(하네스 오피스):** 에이전트가 역할별 직원으로 보이고, 결정할 것은 결재함에 카드로 올라와요. 경영 시뮬레이션 게임처럼 방을 짓고, 도구를 가구로 놓고, 직원을 옮겨요. 지금은 **1차 MVP**예요. 실제 로컬 서버로 돌고 Claude Code의 신호(훅·상태줄·결재 MCP)와 다른 AI(Codex·Gemini)에 이어져요. Mock API는 `pnpm dev` 개발용으로만 남아 있어요.
 - **my-harness 플러그인:** 새 프로젝트나 기존 프로젝트에 내 하네스 구조(v1.3)를 적용해요. 시작 설정 → 도구 연결 → 설계(ADR) → 플랜(이슈) → 프로토타입 → 백엔드 → MVP → 페르소나 테스트 → 개선 루프 순서로 진행해요.
 
 ## 프로젝트 설정
@@ -177,7 +177,9 @@ tests/
 | 플랜 08 (다른 AI·플러그인) | 완료 (손 스모크 통과, [other-ai-smoke](docs/guides/other-ai-smoke.md)) |
 | 백엔드 릴리스 (플랜 06~08, PR #29) | 완료, main에 머지 |
 | 옛 팀 파일로도 앱 열기 (PR #30, #31) | 완료, main에 머지 |
-| **1차 MVP 정리·최종 리뷰** | **다음** |
+| P1 묶음 (#12 입력 검사, #14 접근성·키보드, #15 설계 누락, PR #33) | 완료, beta1에 머지 → main 릴리스(PR #34) |
+| 1차 MVP 최종 리뷰 = 페르소나 테스트 (첫 사용자·하네스 숙련자·보안 중시, 통과선 충족) | 완료. P0 [#35](https://github.com/tlgus2882-ctrl/myhanness/issues/35)·[#36](https://github.com/tlgus2882-ctrl/myhanness/issues/36)·[#37](https://github.com/tlgus2882-ctrl/myhanness/issues/37)과 묶음 [#38](https://github.com/tlgus2882-ctrl/myhanness/issues/38)·[#39](https://github.com/tlgus2882-ctrl/myhanness/issues/39)·[#40](https://github.com/tlgus2882-ctrl/myhanness/issues/40)이 나왔어요 |
+| P0 묶음 (`fix/p0-persona`) | #35 팀 파일의 직접 추가 도구 다시 검사 + 확인 체크, #36 MCP 인증 필요 표시와 "다시 확인", #37 가구 동작 설명 |
 
 ## 다음에 할 일
 
@@ -190,13 +192,11 @@ tests/
    - Claude Code에서 `/plugin marketplace add tlgus2882-ctrl/myhanness` 뒤 `/plugin install my-harness@myhanness`, `/plugin install harness-office@myhanness`.
    - harness-office 버전은 0.1.0으로 고정돼 있어요(커밋된 테스트). 새 릴리스를 받으려면 `/plugin uninstall` → `/plugin marketplace update myhanness` → `/plugin install` 순서로 다시 설치해요.
    - 조직 카탈로그의 예전 my-harness가 겹치면 `/plugin`에서 끄기. 조직 카탈로그 자체는 Owner가 바꿔야 해요.
-3. **개선 이슈 P1 (프로토타입 2차 리뷰에서 나온 것)**
-   - [#12](https://github.com/tlgus2882-ctrl/myhanness/issues/12) 설치 명령·방 이름 입력 검사
-   - [#14](https://github.com/tlgus2882-ctrl/myhanness/issues/14) 접근성
-   - [#15](https://github.com/tlgus2882-ctrl/myhanness/issues/15) 설계 누락 2개(목록 밖 도구 위치, 결재 기록 필터)
-4. **1차 MVP 정리와 최종 리뷰**
-   - 백엔드(플랜 06~08)가 끝났으니 하네스 순서상 다음이에요. 그 뒤 페르소나 테스트 → 개선 루프.
-5. **개선 이슈 P2**
+3. **P1 묶음 (페르소나 테스트에서 나온 것)**
+   - [#38](https://github.com/tlgus2882-ctrl/myhanness/issues/38) 첫 사용자(페르소나 1)
+   - [#39](https://github.com/tlgus2882-ctrl/myhanness/issues/39) 하네스 숙련자(페르소나 2)
+   - [#40](https://github.com/tlgus2882-ctrl/myhanness/issues/40) 보안 중시(페르소나 3)
+4. **개선 이슈 P2**
    - [#16](https://github.com/tlgus2882-ctrl/myhanness/issues/16) 외형(디자이너 리뷰 때)
    - [#17](https://github.com/tlgus2882-ctrl/myhanness/issues/17) 작은 개선·테스트 빈자리
 

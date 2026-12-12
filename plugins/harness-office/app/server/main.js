@@ -868,6 +868,11 @@ function parseInstall(cmd) {
 		pkg
 	};
 }
+/** `claude mcp get <id>` 출력의 Status 줄을 읽는다. 알 수 없으면 unknown(인증 필요로 잘못 보이지 않게) */
+function mcpStatusOf(stdout) {
+	const line = /^\s*Status:(.*)$/m.exec(stdout)?.[1] ?? "";
+	return /Needs authentication/i.test(line) ? "needsAuth" : /\bConnected\b/i.test(line) ? "connected" : "unknown";
+}
 // src/domain/settingsLocal.ts
 var isBinName = (s) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(s);
 var BAD = "settings.local.json을 읽을 수 없어 고치지 않았어요";
@@ -1061,6 +1066,7 @@ function initialState(opts = {}) {
 		tools: structuredClone(ALLOWLIST),
 		installed,
 		disconnected: [],
+		needsAuth: [],
 		placements: installed.map((id) => ({
 			id: `place-${id}`,
 			toolId: id,
@@ -1186,7 +1192,7 @@ var OfficeCore = class {
 	fail(msg) {
 		throw new Error(msg);
 	}
-	pending(kind, title, preview, apply, warn) {
+	pending(kind, title, preview, apply, warn, confirm) {
 		const approvalId = `approval-${crypto.randomUUID()}`;
 		this.approvals.set(approvalId, {
 			kind,
@@ -1197,7 +1203,8 @@ var OfficeCore = class {
 			approvalId,
 			title,
 			preview,
-			warn
+			warn,
+			...confirm && { confirm }
 		};
 	}
 	/** 바깥 일(pre) → 직원 파일 맞추기 → 상태 바꾸기. 바깥 일이 실패하면 상태는 그대로다 */
@@ -1233,7 +1240,7 @@ var OfficeCore = class {
 	async install(tool, room) {
 		if (this.state.installed.includes(tool.id) || tool.custom && this.state.tools.some((t) => t.id === tool.id)) throw new Error("이미 설치되어 있어요");
 		if (!this.state.rooms.some((r) => r.id === room)) throw new Error(`없는 방: ${room}`);
-		let t = tool;
+		let t = tool, auth = false;
 		await this.commit(() => {
 			const s = this.state, installed = [...s.installed, t.id], next = {
 				...s,
@@ -1243,6 +1250,7 @@ var OfficeCore = class {
 			return {
 				tools,
 				installed,
+				needsAuth: auth ? [...s.needsAuth, t.id] : s.needsAuth,
 				placements: [...s.placements, {
 					id: `place-${++this.seq}`,
 					toolId: t.id,
@@ -1258,6 +1266,7 @@ var OfficeCore = class {
 			};
 		}, async () => {
 			await this.effects.run(tool.install.argv);
+			if (tool.install.via === "mcp") auth = await this.effects.mcpStatus?.(tool.id) === "needsAuth";
 			if (tool.custom && tool.install.via === "cli") t = {
 				...tool,
 				bins: await this.effects.detectBins(tool)
@@ -1609,7 +1618,12 @@ var OfficeCore = class {
 		this.room(room);
 		const check = checkInstall(tool);
 		if (!check.ok) throw new Error(check.reason);
-		return this.pending("도구", `${tool.name} 설치`, [tool.install.argv.join(" ")], () => this.install(tool, room));
+		const { argv } = tool.install, cmd = argv.join(" ");
+		if (!tool.custom && ALLOWLIST.some((t) => t.id === tool.id)) return this.pending("도구", `${tool.name} 설치`, [cmd], () => this.install(tool, room));
+		const p = parseInstall(cmd);
+		const why = !p.ok ? p.reason : p.argv.length !== argv.length || p.argv.some((a, i) => a !== argv[i]) ? "명령 모양이 바뀌었어요" : "";
+		if (why) throw new Error(`팀 파일에 적힌 명령이 검사를 통과하지 못했어요: ${why}`);
+		return this.pending("도구", `${tool.name} 설치`, [cmd], () => this.install(tool, room), "허용 목록에 없는 도구예요(팀 파일에 적힌 명령). 명령을 꼭 확인하세요", true);
 	}
 	async requestCustomInstall(command) {
 		const p = parseInstall(command);
@@ -1641,7 +1655,7 @@ var OfficeCore = class {
 		if (toolState(toolId, s.installed, s.disconnected) !== "connected") throw new Error("연결된 도구가 아니에요");
 		const preview = this.denyPreview(tool, "+=");
 		assertWritable(".claude/settings.local.json");
-		const warn = await this.effects.localIgnored() ? void 0 : "settings.local.json이 .gitignore에 없어요. 커밋하면 다른 사람에게도 적용돼요";
+		const warn = ["프로그램은 지우지 않아요. 직원들이 이 도구를 못 쓰게 차단 규칙만 더해요", await this.effects.localIgnored() ? "" : "settings.local.json이 .gitignore에 없어요. 커밋하면 다른 사람에게도 적용돼요"].filter(Boolean).join(". ");
 		return this.pending("도구", `${tool.name} 연결 끊기`, preview, async () => {
 			if (toolState(toolId, this.state.installed, this.state.disconnected) !== "connected") throw new Error("연결된 도구가 아니에요");
 			await this.commit(() => ({
@@ -1675,6 +1689,13 @@ var OfficeCore = class {
 			}, () => this.effects.setDeny([], denyRules(this.tool(toolId))));
 		});
 	}
+	async recheckTool(toolId) {
+		if (this.tool(toolId).install.via !== "mcp" || !this.state.installed.includes(toolId)) throw new Error("설치된 MCP 도구만 다시 확인할 수 있어요");
+		const st = await this.effects.mcpStatus?.(toolId);
+		if (!st || st === "unknown") return;
+		const rest = this.state.needsAuth.filter((t) => t !== toolId);
+		this.set({ needsAuth: st === "needsAuth" ? [...rest, toolId] : rest }, false);
+	}
 	async requestDelete(toolId) {
 		const tool = this.tool(toolId);
 		if (!this.state.installed.includes(toolId)) throw new Error("설치된 도구가 아니에요");
@@ -1688,6 +1709,7 @@ var OfficeCore = class {
 				return {
 					installed: s.installed.filter((t) => t !== toolId),
 					disconnected: s.disconnected.filter((t) => t !== toolId),
+					needsAuth: s.needsAuth.filter((t) => t !== toolId),
 					placements: s.placements.filter((p) => p.toolId !== toolId),
 					tools: tool.custom ? s.tools.filter((t) => t.id !== toolId) : s.tools,
 					staff: s.staff.map((e) => ({
@@ -1699,7 +1721,7 @@ var OfficeCore = class {
 				await this.effects.run(argv);
 				if (rules.length) await this.effects.setDeny([], rules);
 			});
-		}, "프로그램을 컴퓨터에서 지워요");
+		}, tool.install.via === "mcp" ? "Claude Code에서 MCP 등록을 지워요" : "프로그램을 컴퓨터에서 지워요");
 	}
 	async requestAddEmployee(input) {
 		const name = input.name.trim();
@@ -1851,6 +1873,7 @@ var CALLABLE = /* @__PURE__ */ new Set([
 	"requestDisconnect",
 	"requestReconnect",
 	"requestDelete",
+	"recheckTool",
 	"setToolBins",
 	"requestAddEmployee",
 	"requestRemoveEmployees",
@@ -2179,7 +2202,7 @@ function parseTeamFile(text) {
 		staff: arr,
 		placements: arr,
 		runtimes: arr,
-		customTools: arr,
+		customTools: (v) => arr(v) && v.every((t) => obj(t) && typeof t.id === "string" && obj(t.install) && strs(t.install.argv)),
 		displayLevel: (v) => v === 1 || v === 2 || v === 3
 	});
 }
@@ -2199,17 +2222,100 @@ function parseLocalFile(text) {
 	});
 }
 // src/server/loadState.ts
+var MCP_TIMEOUT = 1e4;
+var mcpGet = (id, root, runner) => runner.run([
+	"claude",
+	"mcp",
+	"get",
+	id
+], {
+	cwd: root,
+	timeoutMs: MCP_TIMEOUT
+}).catch(() => ({
+	code: -1,
+	stdout: "",
+	stderr: ""
+}));
+/** 설치 여부와, MCP는 이때 읽은 출력(상태 확인에 다시 쓴다) */
 var installedOn = async (tools, root, runner) => {
 	return (await Promise.all(tools.map(async (t) => {
-		const argv = t.install.via === "mcp" ? [
-			"claude",
-			"mcp",
-			"get",
-			t.id
-		] : ["which", t.bins?.[0] ?? t.install.argv.at(-1)];
-		return (await runner.run(argv, { cwd: root })).code === 0 ? t.id : null;
-	}))).filter((id) => id !== null);
+		if (t.install.via === "mcp") {
+			const r = await mcpGet(t.id, root, runner);
+			return {
+				id: t.id,
+				ok: r.code === 0,
+				out: r.stdout
+			};
+		}
+		return {
+			id: t.id,
+			ok: (await runner.run(["which", t.bins?.[0] ?? t.install.argv.at(-1)], { cwd: root })).code === 0,
+			out: void 0
+		};
+	}))).filter((f) => f.ok);
 };
+var CATEGORIES = [
+	"docs",
+	"chat",
+	"code",
+	"deploy",
+	"db",
+	"other"
+];
+/** 팀 파일의 직접 추가 도구는 직접 추가할 때와 같은 검사를 거쳐 다시 만든다. 통과 못 하면 버린다 */
+function normalizeCustomTools(raw, rooms) {
+	const out = [], inert = /* @__PURE__ */ new Set();
+	const dflt = (t) => ({
+		category: CATEGORIES.includes(t.category) ? t.category : "other",
+		home: rooms.some((r) => r.id === t.home) ? t.home : "ceo"
+	});
+	for (const t of raw) {
+		const argv = t.install.argv, p = parseInstall(argv.join(" "));
+		if (!p.ok || p.argv.length !== argv.length || p.argv.some((a, i) => a !== argv[i])) {
+			if (!/^[\w-]+$/.test(t.id) || ALLOWLIST.some((a) => a.id === t.id) || out.some((o) => o.id === t.id)) continue;
+			out.push({
+				id: t.id,
+				name: typeof t.name === "string" ? t.name : t.id,
+				install: {
+					via: "cli",
+					argv
+				},
+				custom: true,
+				...dflt(t)
+			});
+			inert.add(t.id);
+			continue;
+		}
+		if (ALLOWLIST.some((a) => a.id === p.name) || out.some((o) => o.id === p.name)) continue;
+		const bins = Array.isArray(t.bins) && t.bins.every((b) => typeof b === "string" && isBinName(b)) ? t.bins : void 0;
+		out.push({
+			id: p.name,
+			name: p.name,
+			install: {
+				via: p.type,
+				argv: p.argv
+			},
+			pkg: p.pkg,
+			custom: true,
+			...dflt(t),
+			...bins?.length ? { bins } : {}
+		});
+	}
+	return {
+		tools: out,
+		inert
+	};
+}
+/** 팀 파일의 실행 프로그램: 검사를 통과 못 하거나 기본 프로그램 이름을 가로채면 버린다 */
+var safeRuntimes = (rts) => rts.filter((r) => {
+	const v = validateRuntime({
+		name: r.name,
+		cmd: r.argv.join(" "),
+		signal: r.signal,
+		models: r.models.join(",")
+	}, []);
+	return !("error" in v) && !DEFAULT_RUNTIMES.some((d) => d.name === v.name);
+});
 async function loadState(root, runner) {
 	const files = new ProjectFiles(root);
 	const [teamText, localText] = [await files.read(TEAM_FILE), await files.read(LOCAL_FILE)];
@@ -2220,24 +2326,33 @@ async function loadState(root, runner) {
 		setupDone: true,
 		teamSize: legacy
 	} : {});
-	const tools = [...ALLOWLIST.map((t) => structuredClone(t)), ...team?.customTools ?? []];
-	const installed = local?.installed ?? await installedOn(tools, root, runner);
+	const custom = normalizeCustomTools(team?.customTools ?? [], team?.rooms ?? []);
+	const tools = [...ALLOWLIST.map((t) => structuredClone(t)), ...custom.tools];
+	const real = (id) => !custom.inert.has(id);
+	const detected = local?.installed ? null : await installedOn(tools.filter((t) => real(t.id)), root, runner);
+	const installed = (local?.installed ?? detected.map((f) => f.id)).filter(real);
+	const mcp = tools.filter((t) => t.install.via === "mcp" && installed.includes(t.id));
+	const needsAuth = detected ? mcp.filter((t) => {
+		const out = detected.find((f) => f.id === t.id)?.out;
+		return out && mcpStatusOf(out) === "needsAuth";
+	}).map((t) => t.id) : [];
 	const state = {
 		...base,
 		tools,
 		installed,
-		disconnected: local?.disconnected ?? [],
+		needsAuth,
+		disconnected: (local?.disconnected ?? []).filter(real),
 		usage: {
 			fiveHour: null,
 			weekly: null,
 			context: null
 		},
-		placements: team ? team.placements : base.placements.filter((p) => installed.includes(p.toolId))
+		placements: team ? team.placements.filter((p) => real(p.toolId)) : base.placements.filter((p) => installed.includes(p.toolId))
 	};
 	if (team) Object.assign(state, {
 		teamSize: team.teamSize,
 		rooms: team.rooms,
-		runtimes: withDefaultRuntimes(team.runtimes),
+		runtimes: withDefaultRuntimes(safeRuntimes(team.runtimes)),
 		displayLevel: team.displayLevel,
 		setupStep: team.setupStep,
 		decisions: team.setupStep === null ? [] : [setupDecision(team.setupStep)],
@@ -2252,7 +2367,8 @@ async function loadState(root, runner) {
 	});
 	return {
 		state,
-		setupAnswers: team?.setupAnswers ?? {}
+		setupAnswers: team?.setupAnswers ?? {},
+		authCheck: detected ? [] : mcp.map((t) => t.id)
 	};
 }
 // plugins/harness-office/statusline.mjs?raw
@@ -2408,6 +2524,18 @@ function nodeEffects(root, runner) {
 			await files.write(TEAM_FILE, json(team));
 			await files.write(LOCAL_FILE, json(local));
 		},
+		async mcpStatus(id) {
+			const r = await runner.run([
+				"claude",
+				"mcp",
+				"get",
+				id
+			], {
+				cwd: root,
+				timeoutMs: 1e4
+			});
+			return r.code === 0 ? mcpStatusOf(r.stdout) : "unknown";
+		},
 		startWork: (job, on) => startWorkProcess(root, job, on),
 		deliver: (text) => files.append(INBOX, text.replace(/\r?\n/g, " ") + "\n"),
 		async localIgnored() {
@@ -2501,7 +2629,7 @@ async function main() {
 		return;
 	}
 	const token = /^[0-9a-f]{64}$/.test(info.token ?? "") ? info.token : randomBytes(32).toString("hex");
-	const { state, setupAnswers } = await loadState(root, spawnRunner);
+	const { state, setupAnswers, authCheck } = await loadState(root, spawnRunner);
 	const api = new OfficeCore(state, nodeEffects(root, spawnRunner), setupAnswers);
 	const web = resolve(dirname(fileURLToPath(import.meta.url)), "../web");
 	const server = await startPreferring({
@@ -2510,6 +2638,7 @@ async function main() {
 		webRoot: existsSync(web) ? web : null,
 		token
 	}, info.port);
+	for (const id of authCheck) api.recheckTool(id).catch(() => {});
 	await files.write(".claude/harness-office/.gitignore", "*\n");
 	await files.write(SERVER_JSON, JSON.stringify({
 		port: server.port,

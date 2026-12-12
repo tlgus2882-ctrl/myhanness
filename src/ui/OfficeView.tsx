@@ -90,7 +90,7 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
           const r = rects[pl.room], off = toolState(pl.toolId, state.installed, state.disconnected) !== 'connected';
           const idx = state.placements.filter(x => x.room === pl.room).indexOf(pl);
           return (
-            <Item key={pl.id} className={`furniture${off ? ' off' : ''}`} label={`${nameOf(pl.toolId)} 가구, ${off ? '연결 안 됨' : '연결됨'}`}
+            <Item key={pl.id} className={`furniture${off ? ' off' : ''}`} label={`${nameOf(pl.toolId)} 가구, ${off ? '연결 안 됨' : state.needsAuth.includes(pl.toolId) ? '인증 필요' : '연결됨'}`}
               p={pl.at ? abs(r, pl.at) : [r.x + r.w - 1.5 - (idx % 3) * 1.6, r.y + r.h - 1.2 - Math.floor(idx / 3) * 1.4]} rect={r} zoom={zoom}
               onClick={() => open({ kind: 'furniture', placementId: pl.id })} onDrop={(p) => api.movePlacement(pl.id, rel(r, p))}>
               {nameOf(pl.toolId)}{off ? ' (연결 안 됨)' : ''}

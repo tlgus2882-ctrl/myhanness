@@ -22,7 +22,7 @@ export function BuildMenu({ api, state, selectedRoom, open, tab, setTab }: Props
       <div className="tabs">{(['도구', '방', '직원'] as const).map(t => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
       {tab === '도구' && <div className="cols">
         <p className="hint">{room ? `고른 방: ${room.name} · 도구를 누르면 여기에 놓여요` : '먼저 사무실에서 방을 누르세요'}{note && <b role="status"> {note}</b>}</p>
-        {col('연결됨', of('connected').map(t => chip(`📋 ${t.name}`, () => place(t.id))))}
+        {col('연결됨', of('connected').map(t => chip(`📋 ${t.name}${state.needsAuth.includes(t.id) ? ' · 인증 필요' : ''}`, () => place(t.id))))}
         {col('연결 안 됨 · 누르면 다시 연결', of('disconnected').map(t => chip(`🔌 ${t.name} · 다시 연결`, () => open({ kind: 'toolState', toolId: t.id, action: 'reconnect' }), 'off')))}
         {col('미설치 · 누르면 설치 확인 후 연결됨으로', [...of('uninstalled').map(t => chip(`⬇️ ${t.name}`, () => open({ kind: 'install', toolId: t.id }), 'off')), chip('＋ 목록에 없는 도구', () => open({ kind: 'customTool' }), 'add')])}
       </div>}
