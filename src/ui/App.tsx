@@ -59,12 +59,12 @@ export function App({ api }: { api: OfficeApi }) {
   );
 }
 
-function titleOf(w: WindowSpec | null, s: OfficeState): { title: string } | null | undefined {
+export function titleOf(w: WindowSpec | null, s: OfficeState): { title: string } | null | undefined {
   if (!w) return null;
   const fixed: Partial<Record<WindowSpec['kind'], string>> = { inbox: '결재함', log: '기록', statusLine: '상태줄', removeEmployees: '직원 제거', addRuntime: '다른 AI 추가', customTool: '목록에 없는 도구' };
   if (fixed[w.kind]) return { title: fixed[w.kind]! };
   if (w.kind === 'install') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} 설치` };
-  if (w.kind === 'toolState') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} ${{ disconnect: '연결 끊기', reconnect: '다시 연결', delete: '지우기' }[w.action]}` };
+  if (w.kind === 'toolState') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} ${{ disconnect: '연결 끊기', reconnect: '다시 연결', delete: '삭제' }[w.action]}` };
   if (w.kind === 'room') { const r = s.rooms.find(x => x.id === w.roomId); return r && { title: `🚪 ${r.name}` }; }
   if (w.kind === 'employee') { const e = s.staff.find(x => x.id === w.employeeId); return e && { title: `${e.name} · ${ROLE_KO[e.role]}` }; }
   if (w.kind !== 'furniture') return null;

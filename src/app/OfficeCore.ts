@@ -429,7 +429,7 @@ export class OfficeCore implements OfficeApi {
     if (toolState(toolId, s.installed, s.disconnected) !== 'connected') throw new Error('연결된 도구가 아니에요');
     const preview = this.denyPreview(tool, '+=');
     assertWritable('.claude/settings.local.json');
-    const warn = (await this.effects.localIgnored()) ? undefined : 'settings.local.json이 .gitignore에 없어요. 커밋하면 다른 사람에게도 적용돼요';
+    const warn = ['프로그램은 지우지 않아요. 직원들이 이 도구를 못 쓰게 차단 규칙만 더해요', (await this.effects.localIgnored()) ? '' : 'settings.local.json이 .gitignore에 없어요. 커밋하면 다른 사람에게도 적용돼요'].filter(Boolean).join('. ');
     return this.pending('도구', `${tool.name} 연결 끊기`, preview, async () => {
       if (toolState(toolId, this.state.installed, this.state.disconnected) !== 'connected') throw new Error('연결된 도구가 아니에요');
       await this.commit(() => ({
@@ -477,7 +477,7 @@ export class OfficeCore implements OfficeApi {
         await this.effects.run(argv);
         if (rules.length) await this.effects.setDeny([], rules); // 끊어 둔 규칙도 뺀다
       });
-    }, '프로그램을 컴퓨터에서 지워요');
+    }, tool.install.via === 'mcp' ? 'Claude Code에서 MCP 등록을 지워요' : '프로그램을 컴퓨터에서 지워요');
   }
   async requestAddEmployee(input: { role: Employee['role']; name: string; tool: string; model: string; room: RoomId }) {
     const name = input.name.trim();

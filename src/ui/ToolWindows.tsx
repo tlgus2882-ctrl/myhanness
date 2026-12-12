@@ -95,10 +95,13 @@ export function FurnitureWindow({ api, state, placementId, open, onClose }: Ctx 
         {binErr && <p role="alert" className="note">{binErr}</p>}
       </>}
       <div className="actions">
-        <button disabled={busy} onClick={async () => { setBusy(true); try { await api.unplace(pl.id); onClose(); } catch { setBusy(false); } }}>이 자리에서 치우기</button>
-        <button onClick={() => go(on ? 'disconnect' : 'reconnect')}>{on ? '연결 끊기…' : '다시 연결…'}</button>
-        <button onClick={() => go('delete')}>삭제…</button>
+        <button aria-describedby="fx-unplace" disabled={busy} onClick={async () => { setBusy(true); try { await api.unplace(pl.id); onClose(); } catch { setBusy(false); } }}>이 자리에서 치우기</button>
+        <button aria-describedby="fx-toggle" onClick={() => go(on ? 'disconnect' : 'reconnect')}>{on ? '연결 끊기…' : '다시 연결…'}</button>
+        <button aria-describedby="fx-delete" onClick={() => go('delete')}>삭제…</button>
       </div>
+      <p id="fx-unplace" className="note">가구만 치워요. 도구는 그대로예요</p>
+      <p id="fx-toggle" className="note">{on ? '직원들이 못 쓰게 막아요. 프로그램은 남아요' : '직원들이 다시 쓸 수 있게 차단 규칙을 빼요'}</p>
+      <p id="fx-delete" className="note">{tool?.install.via === 'mcp' ? 'Claude Code에서 MCP 등록을 지워요' : '프로그램을 지워요'}</p>
     </Window>
   );
 }
