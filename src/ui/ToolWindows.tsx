@@ -75,11 +75,16 @@ export function FurnitureWindow({ api, state, placementId, open, onClose }: Ctx 
   if (!pl) return null;
   const tool = state.tools.find(t => t.id === pl.toolId);
   const on = toolState(pl.toolId, state.installed, state.disconnected) === 'connected';
+  const auth = state.needsAuth.includes(pl.toolId);
   const name = nameOf(state, pl.toolId), room = state.rooms.find(r => r.id === pl.room)?.name ?? pl.room;
   const go = (action: 'disconnect' | 'reconnect' | 'delete') => open({ kind: 'toolState', toolId: pl.toolId, action });
   return (
     <Window title={`🪑 ${name} · ${room}`} onClose={onClose}>
-      <p>지금: {on ? '연결됨' : '연결 안 됨'}</p>
+      <p>지금: {on && auth ? '인증 필요' : on ? '연결됨' : '연결 안 됨'}</p>
+      {on && auth && <>
+        <p className="note">Claude Code에서 /mcp를 열어 로그인하세요</p>
+        <button onClick={() => api.recheckTool(pl.toolId).catch(() => {})}>다시 확인</button>
+      </>}
       <div role="log" aria-label="기록">
         {level < 2 ? <p>표시 단계 2 이상에서 보여요</p> : lines.length ? lines.map((l, i) => <div key={i}>{l}</div>) : <p>아직 기록이 없어요</p>}
       </div>

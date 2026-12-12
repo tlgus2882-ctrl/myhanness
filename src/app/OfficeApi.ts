@@ -9,7 +9,7 @@ export interface Usage { fiveHour: number | null; weekly: number | null; context
 export interface Pending { approvalId: string; title: string; preview: string[]; warn?: string; confirm?: true } // "바뀔 것". confirm이면 화면이 체크를 받은 뒤에만 실행한다
 export interface OfficeState {
   teamSize: TeamSize | null; rooms: Room[]; staff: Employee[];
-  tools: ToolEntry[]; installed: string[]; disconnected: string[]; placements: Placement[];
+  tools: ToolEntry[]; installed: string[]; disconnected: string[]; needsAuth: string[]; /* 저장하지 않는다 */ placements: Placement[];
   runtimes: Runtime[]; decisions: Decision[]; setupStep: number | null; // null = 끝남
   stage: string; stages: string[]; progress: number | null; usage: Usage;
   displayLevel: 1 | 2 | 3; availableLevels: (1 | 2 | 3)[]; log: LogEntry[];
@@ -42,6 +42,7 @@ export interface OfficeApi {
   requestStatusLine(on: boolean): Promise<Pending>; // 상태줄 걸기/끄기. 걸 수 없는 환경이면 reject
   requestDisconnect(toolId: string): Promise<Pending>; requestReconnect(toolId: string): Promise<Pending>;
   requestDelete(toolId: string): Promise<Pending>;
+  recheckTool(toolId: string): Promise<void>; // MCP 도구의 인증 상태를 다시 읽는다. MCP가 아니면 reject
   setToolBins(toolId: string, bins: string[]): Promise<void>; // 직접 추가한 CLI의 실행 명령 이름. 아니면 reject
   requestAddEmployee(input: { role: Role; name: string; tool: string; model: string; room: RoomId }): Promise<Pending>;
   requestRemoveEmployees(ids: string[]): Promise<Pending>;

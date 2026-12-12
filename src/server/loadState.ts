@@ -4,7 +4,7 @@ import { ALLOWLIST } from '../domain/allowlist';
 import { withDefaultRuntimes } from '../domain/runtimes';
 import { setupDecision } from '../domain/setup';
 import { legacyTeamSize, LOCAL_FILE, parseLocalFile, parseTeamFile, TEAM_FILE, type TeamFileV1 } from '../domain/teamFile';
-import type { ToolEntry } from '../domain/tools';
+import { mcpStatusOf, type ToolEntry } from '../domain/tools';
 import { ProjectFiles } from './files';
 import type { Runner } from './runner';
 
@@ -25,8 +25,13 @@ export async function loadState(root: string, runner: Runner): Promise<{ state: 
   const base = initialState(team ? { setupDone: true } : legacy ? { setupDone: true, teamSize: legacy } : {});
   const tools = [...ALLOWLIST.map(t => structuredClone(t)), ...(team?.customTools ?? []).map(t => ({ ...t, custom: true as const }))];
   const installed = local?.installed ?? await installedOn(tools, root, runner);
+  const mcp = tools.filter(t => t.install.via === 'mcp' && installed.includes(t.id));
+  const needsAuth = (await Promise.all(mcp.map(async t => {
+    const r = await runner.run(['claude', 'mcp', 'get', t.id], { cwd: root }).catch(() => null);
+    return r?.code === 0 && mcpStatusOf(r.stdout) === 'needsAuth' ? t.id : null;
+  }))).filter((id): id is string => id !== null);
   const state: OfficeState = {
-    ...base, tools, installed, disconnected: local?.disconnected ?? [], usage: { fiveHour: null, weekly: null, context: null },
+    ...base, tools, installed, needsAuth, disconnected: local?.disconnected ?? [], usage: { fiveHour: null, weekly: null, context: null },
     placements: team ? team.placements : base.placements.filter(p => installed.includes(p.toolId)),
   };
   if (team) {

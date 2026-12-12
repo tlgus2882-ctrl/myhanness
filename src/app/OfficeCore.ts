@@ -35,7 +35,7 @@ export function initialState(opts: { setupDone?: boolean; teamSize?: TeamSize; u
   const installed = ['github', 'notion', 'vercel'];
   const s: OfficeState = {
     teamSize: done ? size : null, rooms: structuredClone(DEFAULT_ROOMS),
-    staff: [], tools: structuredClone(ALLOWLIST), installed, disconnected: [],
+    staff: [], tools: structuredClone(ALLOWLIST), installed, disconnected: [], needsAuth: [],
     placements: installed.map(id => ({ id: `place-${id}`, toolId: id, room: ALLOWLIST.find(t => t.id === id)!.home })),
     runtimes: structuredClone(DEFAULT_RUNTIMES), decisions: done ? [] : [setupDecision(0)], setupStep: done ? null : 0,
     stage: STAGES[0], stages: STAGES, progress: done ? 0 : null,
@@ -150,16 +150,17 @@ export class OfficeCore implements OfficeApi {
   private async install(tool: ToolEntry, room: RoomId) {
     if (this.state.installed.includes(tool.id) || (tool.custom && this.state.tools.some(t => t.id === tool.id))) throw new Error('이미 설치되어 있어요');
     if (!this.state.rooms.some(r => r.id === room)) throw new Error(`없는 방: ${room}`);
-    let t = tool;
+    let t = tool, auth = false;
     await this.commit(() => {
       const s = this.state, installed = [...s.installed, t.id], next = { ...s, installed };
       const tools = s.tools.some(x => x.id === t.id) ? s.tools : [...s.tools, t];
       return {
-        tools, installed, placements: [...s.placements, { id: `place-${++this.seq}`, toolId: t.id, room }],
+        tools, installed, needsAuth: auth ? [...s.needsAuth, t.id] : s.needsAuth, placements: [...s.placements, { id: `place-${++this.seq}`, toolId: t.id, room }],
         staff: s.staff.map(e => ({ ...e, tools: limits(e, s) ? connectedMcp({ ...next, tools }) : [] })),
       };
     }, async () => {
       await this.effects.run(tool.install.argv);
+      if (tool.install.via === 'mcp') auth = (await this.effects.mcpStatus?.(tool.id)) === 'needsAuth';
       if (tool.custom && tool.install.via === 'cli') t = { ...tool, bins: await this.effects.detectBins(tool) };
     });
   }
@@ -449,6 +450,14 @@ export class OfficeCore implements OfficeApi {
       }, () => this.effects.setDeny([], denyRules(this.tool(toolId))));
     });
   }
+  async recheckTool(toolId: string) {
+    const tool = this.tool(toolId);
+    if (tool.install.via !== 'mcp' || !this.state.installed.includes(toolId)) throw new Error('설치된 MCP 도구만 다시 확인할 수 있어요');
+    const st = await this.effects.mcpStatus?.(toolId);
+    if (!st || st === 'unknown') return; // 못 읽으면 지금 표시를 그대로 둔다
+    const rest = this.state.needsAuth.filter(t => t !== toolId);
+    this.set({ needsAuth: st === 'needsAuth' ? [...rest, toolId] : rest }, false);
+  }
   async requestDelete(toolId: string) {
     const tool = this.tool(toolId);
     if (!this.state.installed.includes(toolId)) throw new Error('설치된 도구가 아니에요');
@@ -460,7 +469,7 @@ export class OfficeCore implements OfficeApi {
       await this.commit(() => {
         const s = this.state;
         return {
-          installed: s.installed.filter(t => t !== toolId), disconnected: s.disconnected.filter(t => t !== toolId),
+          installed: s.installed.filter(t => t !== toolId), disconnected: s.disconnected.filter(t => t !== toolId), needsAuth: s.needsAuth.filter(t => t !== toolId),
           placements: s.placements.filter(p => p.toolId !== toolId), tools: tool.custom ? s.tools.filter(t => t.id !== toolId) : s.tools,
           staff: s.staff.map(e => ({ ...e, tools: e.tools.filter(t => t !== toolId) })),
         };

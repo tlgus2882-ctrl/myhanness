@@ -85,3 +85,9 @@ export function parseInstall(cmd: string): Parsed {
   if (!/^[\w@./-]+$/.test(name) || !/^[\w@./-]+$/.test(pkg)) return no('도구 이름에 쓸 수 없는 글자가 있어요');
   return { ok: true, argv, type: 'cli', name, pkg };
 }
+
+/** `claude mcp get <id>` 출력의 Status 줄을 읽는다. 알 수 없으면 unknown(인증 필요로 잘못 보이지 않게) */
+export function mcpStatusOf(stdout: string): 'connected' | 'needsAuth' | 'unknown' {
+  const line = /^\s*Status:(.*)$/m.exec(stdout)?.[1] ?? '';
+  return /Needs authentication/i.test(line) ? 'needsAuth' : /Connected/i.test(line) ? 'connected' : 'unknown';
+}

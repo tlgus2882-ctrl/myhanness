@@ -10,7 +10,7 @@ import { parseSignal } from '../domain/signals';
 const CALLABLE = new Set([
   'getState', 'answer', 'answerText', 'sendToCoordinator', 'assignRole', 'setEmployeeTool', 'moveEmployee', 'setSeat',
   'addRoom', 'resizeRoom', 'placeTool', 'movePlacement', 'unplace', 'requestInstall', 'requestCustomInstall',
-  'requestStatusLine', 'requestDisconnect', 'requestReconnect', 'requestDelete', 'setToolBins', 'requestAddEmployee', 'requestRemoveEmployees',
+  'requestStatusLine', 'requestDisconnect', 'requestReconnect', 'requestDelete', 'recheckTool', 'setToolBins', 'requestAddEmployee', 'requestRemoveEmployees',
   'requestAddRuntime', 'requestRemoveRooms', 'approve', 'setDisplayLevel', 'stopWork',
 ]);
 const MAX_BODY = 1024 * 1024, CODE_TTL = 60_000, KEEPALIVE = 15_000;
