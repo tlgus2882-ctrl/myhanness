@@ -1,4 +1,5 @@
-import { mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -22,8 +23,8 @@ export async function addTrusted(root: string, rt: Trust): Promise<void> {
   const cur = entries(all, k);
   if (cur.some(t => t.name === rt.name && t.argv.join('\0') === rt.argv.join('\0'))) return;
   const projects = { ...(all.projects && typeof all.projects === 'object' ? all.projects : {}), [k]: { runtimes: [...cur, { name: rt.name, argv: rt.argv }] } };
-  const path = trustPath(), tmp = `${path}.${process.pid}.tmp`;
+  const path = trustPath(), tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(tmp, JSON.stringify({ ...all, version: 1, projects }, null, 2) + '\n');
-  await rename(tmp, path);
+  await writeFile(tmp, JSON.stringify({ ...all, version: 1, projects }, null, 2) + '\n').catch(async e => { await rm(tmp, { force: true }); throw e; });
+  await rename(tmp, path).catch(async e => { await rm(tmp, { force: true }); throw e; });
 }
