@@ -13,6 +13,7 @@ import { ChatBar } from './ChatBar';
 import { StatusLineWindow } from './StatusLineWindow';
 import { LogWindow } from './LogWindow';
 import { GuideMenu, GuideStep, SEEN_KEY, STEPS, type GuideState } from './Guide';
+import { useEscape } from './escape';
 import './app.css';
 
 export function App({ api }: { api: OfficeApi }) {
@@ -24,11 +25,7 @@ export function App({ api }: { api: OfficeApi }) {
   const [tab, setTab] = useState<Tab>('도구');
   const [guide, setGuide] = useState<GuideState>(() => { try { return localStorage.getItem(SEEN_KEY) ? null : { tour: true, i: 0 }; } catch { return null; } }) // 저장소를 못 읽으면 본 걸로 친다;
   const endGuide = () => { setGuide(null); try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* 저장 실패해도 닫힌다 */ } };
-  useEffect(() => { // Esc: 열린 창이 없을 때만 방 선택 해제 (창은 Window가 닫는다)
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !openWindow) setSelectedRoom(null); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [openWindow]);
+  useEscape(() => setSelectedRoom(null), 1, selectedRoom !== null); // 창·가이드가 위층이라 먼저 닫힌다
   const win = state ? titleOf(openWindow, state) : null;
   useEffect(() => { if (openWindow && win === undefined) setOpenWindow(null); }, [openWindow, win]); // 대상이 사라진 창은 닫는다
   if (!state) return null;

@@ -41,15 +41,18 @@ export function uninstallArgv(tool: ToolEntry): string[] | null {
   }
 }
 
+import { SHELL_CHARS, SHELL_MSG } from './shell';
+
 type Parsed = { ok: true; argv: string[]; type: 'cli' | 'mcp'; name: string; pkg: string } | { ok: false; reason: string };
 const no = (reason: string): Parsed => ({ ok: false, reason });
 const SUBCOMMANDS: Record<string, string[]> = { brew: ['install'], npm: ['i', 'install'], pnpm: ['add', 'install'], pipx: ['install'] };
 const CLI_FLAGS: Record<string, string[]> = { brew: ['--cask'], npm: ['-g', '--global'], pnpm: ['-g', '--global'], pipx: [] };
-const PKG_RE = /^@?\w[\w.-]*(\/\w[\w.-]*)*(@[\w.^~-]+)?$/; // segments start with a word char: rejects ./x
+const BREW_RE = /^@?\w[\w.-]*(\/\w[\w.-]*)*(@[\w.^~-]+)?$/; // segments start with a word char: rejects ./x
+const PKG_RE = /^(@\w[\w.-]*\/)?\w[\w.-]*(@[\w.^~-]+)?$/; // npm·pnpm·pipx: owner/repo(깃허브 줄임)를 거절한다
 
 // shortcut: whitespace split only (no quoting), upgrade if quoted args are needed
 export function parseInstall(cmd: string): Parsed {
-  if (/[;&|`$<>\n\r]/.test(cmd)) return no('셸 기호(; & | ` $ < >)와 줄바꿈은 쓸 수 없어요');
+  if (SHELL_CHARS.test(cmd)) return no(SHELL_MSG);
   const argv = cmd.trim().split(/\s+/);
   const [head, sub] = argv;
   if (!['brew', 'npm', 'pnpm', 'pipx', 'claude', 'npx', 'uvx'].includes(head)) return no('brew, npm, pnpm, pipx, claude mcp add 명령만 쓸 수 있어요');
@@ -76,7 +79,7 @@ export function parseInstall(cmd: string): Parsed {
   if (bad) return no(`허용되지 않는 옵션이에요: ${bad}`);
   const pkgs = rest.filter(a => !a.startsWith('-'));
   if (pkgs.length !== 1) return no('한 번에 패키지 하나만 설치할 수 있어요');
-  if (!PKG_RE.test(pkgs[0])) return no('패키지 이름 모양이 올바르지 않아요 (URL·경로는 쓸 수 없어요)');
+  if (!(head === 'brew' ? BREW_RE : PKG_RE).test(pkgs[0])) return no('패키지 이름 모양이 올바르지 않아요 (URL·경로는 쓸 수 없어요)');
   const pkg = head === 'npm' || head === 'pnpm' ? stripVersion(pkgs[0]) : pkgs[0];
   const name = pkg.split('/').at(-1)!;
   if (!/^[\w@./-]+$/.test(name) || !/^[\w@./-]+$/.test(pkg)) return no('도구 이름에 쓸 수 없는 글자가 있어요');

@@ -504,7 +504,8 @@ function resizeRoom(room, size) {
 function addRoom(rooms, input) {
 	const name = input.name.trim();
 	if (!name || name.length > 12) throw new Error("방 이름은 1~12자로 지어 주세요");
-	const base = name.toLowerCase().replace(/\s+/g, "-");
+	let base = name.toLowerCase().replace(/\s+/g, "-");
+	if (base in Object.prototype) base = "room-" + base;
 	let id = base;
 	for (let n = 2; rooms.some((r) => r.id === id); n++) id = `${base}${n}`;
 	return [...rooms, {
@@ -526,6 +527,9 @@ function removeRooms(rooms, ids, staffHomes, moves) {
 	for (const [staff, home] of Object.entries(staffHomes)) if (ids.includes(home) && !left.some((r) => r.id === moves[staff])) throw new Error(`${staff}가 갈 방을 정해 주세요`);
 	return rooms.filter((r) => !ids.includes(r.id));
 }
+// src/domain/shell.ts
+var SHELL_CHARS = /[;&|`$<>\\\n\r]/;
+var SHELL_MSG = "셸 기호(; & | ` $ < > \\)와 줄바꿈은 쓸 수 없어요";
 // src/domain/runtimes.ts
 var DEFAULT_MODEL$1 = "프로그램 기본값";
 var DEFAULT_RUNTIMES = [
@@ -560,7 +564,7 @@ function validateRuntime(input, existing) {
 	const name = input.name.trim(), cmd = input.cmd.trim();
 	if (!name || !cmd) return { error: "이름과 명령을 입력해 주세요" };
 	if (existing.some((r) => r.name === name)) return { error: "이미 있는 이름이에요" };
-	if (/[;&|`$<>\n\r]/.test(cmd)) return { error: "셸 기호(; & | ` $ < >)와 줄바꿈은 쓸 수 없어요" };
+	if (SHELL_CHARS.test(cmd)) return { error: SHELL_MSG };
 	const models = input.models.split(",").map((m) => m.trim()).filter(Boolean);
 	return {
 		name,
@@ -803,9 +807,10 @@ var CLI_FLAGS = {
 	pnpm: ["-g", "--global"],
 	pipx: []
 };
-var PKG_RE = /^@?\w[\w.-]*(\/\w[\w.-]*)*(@[\w.^~-]+)?$/;
+var BREW_RE = /^@?\w[\w.-]*(\/\w[\w.-]*)*(@[\w.^~-]+)?$/;
+var PKG_RE = /^(@\w[\w.-]*\/)?\w[\w.-]*(@[\w.^~-]+)?$/;
 function parseInstall(cmd) {
-	if (/[;&|`$<>\n\r]/.test(cmd)) return no("셸 기호(; & | ` $ < >)와 줄바꿈은 쓸 수 없어요");
+	if (SHELL_CHARS.test(cmd)) return no(SHELL_MSG);
 	const argv = cmd.trim().split(/\s+/);
 	const [head, sub] = argv;
 	if (![
@@ -851,7 +856,7 @@ function parseInstall(cmd) {
 	if (bad) return no(`허용되지 않는 옵션이에요: ${bad}`);
 	const pkgs = rest.filter((a) => !a.startsWith("-"));
 	if (pkgs.length !== 1) return no("한 번에 패키지 하나만 설치할 수 있어요");
-	if (!PKG_RE.test(pkgs[0])) return no("패키지 이름 모양이 올바르지 않아요 (URL·경로는 쓸 수 없어요)");
+	if (!(head === "brew" ? BREW_RE : PKG_RE).test(pkgs[0])) return no("패키지 이름 모양이 올바르지 않아요 (URL·경로는 쓸 수 없어요)");
 	const pkg = head === "npm" || head === "pnpm" ? stripVersion(pkgs[0]) : pkgs[0];
 	const name = pkg.split("/").at(-1);
 	if (!/^[\w@./-]+$/.test(name) || !/^[\w@./-]+$/.test(pkg)) return no("도구 이름에 쓸 수 없는 글자가 있어요");
@@ -1273,6 +1278,8 @@ var OfficeCore = class {
 		if (!d) return { accepted: false };
 		const { decision, accepted } = run(d);
 		if (!accepted) return { accepted };
+		const ans = decision.answer;
+		const note = () => this.note("결재", `${d.question} → ${ans.text ?? d.cards.find((c) => c.id === ans.cardId).label}`, d.source !== "claude");
 		const rest = () => this.state.decisions.filter((x) => x.id !== id);
 		if (d.source === "claude") {
 			const a = decision.answer;
@@ -1280,11 +1287,13 @@ var OfficeCore = class {
 			this.set({ decisions: rest() }, false);
 			if (w) w({ answer: a.text !== void 0 ? `사용자가 직접 적은 답: ${a.text}` : `사용자가 고른 카드: ${d.cards.find((c) => c.id === a.cardId).label} (id: ${a.cardId})` });
 			else await this.deliverMessage(`결재 "${d.question}"의 답: ${a.text ?? d.cards.find((c) => c.id === a.cardId).label}`);
+			note();
 			return { accepted };
 		}
 		const i = SETUP.findIndex((s) => `setup-${s.id}` === id);
 		if (i < 0) {
 			this.set({ decisions: rest() });
+			note();
 			return { accepted };
 		}
 		const a = decision.answer;
@@ -1305,6 +1314,7 @@ var OfficeCore = class {
 			progress: 0,
 			staff: this.withTools(createStaff(teamSize ?? "small"))
 		}));
+		note();
 		return { accepted };
 	}
 	askDecision(input) {
@@ -1615,7 +1625,7 @@ var OfficeCore = class {
 			},
 			custom: true,
 			pkg: p.pkg,
-			home: suggestRoom("worker", this.state.rooms) ?? "teamA"
+			home: "ceo"
 		};
 		return this.pending("도구", `${p.name} 직접 설치`, [p.argv.join(" ")], () => this.install(tool, tool.home), "허용 목록에 없는 도구예요. 명령을 꼭 확인하세요");
 	}

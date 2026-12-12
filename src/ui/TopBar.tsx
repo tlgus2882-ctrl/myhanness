@@ -7,7 +7,7 @@ const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', mi
 
 function Meter({ icon, label, used, open }: { icon: string; label: string; used: number | null; open?: () => void }) {
   const m = meter(used);
-  return <span className={`meter ${m?.tone ?? 'ok'}`} aria-label={label}>{m ? `${icon}${m.left}%` : open ? <button aria-label="상태줄 걸기 창 열기" onClick={open}>알 수 없음</button> : '알 수 없음'}</span>;
+  return <span className={`meter ${m?.tone ?? 'ok'}`} aria-label={label} {...(m && { role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': m.left, 'aria-valuetext': `${m.left}% 남음` })}>{m ? `${icon}${m.left}%` : open ? <button aria-label="상태줄 걸기 창 열기" onClick={open}>알 수 없음</button> : '알 수 없음'}</span>;
 }
 
 interface Props { api: OfficeApi; state: OfficeState; zoom: number; setZoom: (z: number) => void; speed: number; setSpeed: (s: number) => void; onGuide: () => void; open: (w: WindowSpec) => void }
@@ -37,7 +37,7 @@ export function TopBar({ api, state, zoom, setZoom, speed, setSpeed, onGuide, op
       <button onClick={onGuide}>가이드</button>
       <span className="group">
         <button aria-label="축소" onClick={() => setZoom(Math.max(0.5, zoom - 0.25))}>−</button>
-        <span aria-label="확대 비율">{Math.round(zoom * 100)}%</span>
+        <span role="status" aria-label="확대 비율">{Math.round(zoom * 100)}%</span>
         <button aria-label="확대" onClick={() => setZoom(Math.min(2, zoom + 0.25))}>＋</button>
       </span>
     </header>

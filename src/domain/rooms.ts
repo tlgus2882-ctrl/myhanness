@@ -47,7 +47,8 @@ export function resizeRoom(room: Room, size: { w?: number; h?: number }): Room {
 export function addRoom(rooms: Room[], input: { name: string; kind: RoomKind; row: 0 | 1 }): Room[] {
   const name = input.name.trim();
   if (!name || name.length > 12) throw new Error('방 이름은 1~12자로 지어 주세요');
-  const base = name.toLowerCase().replace(/\s+/g, '-');
+  let base = name.toLowerCase().replace(/\s+/g, '-');
+  if (base in Object.prototype) base = 'room-' + base; // constructor 등이 rects[id]를 깨지 않게
   let id = base;
   for (let n = 2; rooms.some(r => r.id === id); n++) id = `${base}${n}`;
   return [...rooms, { id, name, kind: input.kind, row: input.row, w: 8, h: 6 }];

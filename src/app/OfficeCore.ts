@@ -175,6 +175,8 @@ export class OfficeCore implements OfficeApi {
     if (!d) return { accepted: false }; // 이미 답해서 치워진 결재
     const { decision, accepted } = run(d);
     if (!accepted) return { accepted };
+    const ans = decision.answer!;
+    const note = () => this.note('결재', `${d.question} → ${ans.text ?? d.cards.find(c => c.id === ans.cardId)!.label}`, d.source !== 'claude'); // 답이 실제로 반영된 뒤에 적는다
     const rest = () => this.state.decisions.filter(x => x.id !== id);
     if (d.source === 'claude') { // 저장하지 않는다(ADR 0011 #7)
       const a = decision.answer!;
@@ -182,15 +184,17 @@ export class OfficeCore implements OfficeApi {
       this.set({ decisions: rest() }, false);
       if (w) w({ answer: a.text !== undefined ? `사용자가 직접 적은 답: ${a.text}` : `사용자가 고른 카드: ${d.cards.find(c => c.id === a.cardId)!.label} (id: ${a.cardId})` });
       else await this.deliverMessage(`결재 "${d.question}"의 답: ${a.text ?? d.cards.find(c => c.id === a.cardId)!.label}`);
+      note();
       return { accepted };
     }
     const i = SETUP.findIndex(s => `setup-${s.id}` === id);
-    if (i < 0) { this.set({ decisions: rest() }); return { accepted }; }
+    if (i < 0) { this.set({ decisions: rest() }); note(); return { accepted }; }
     const a = decision.answer!;
     this.setupAnswers[SETUP[i].id] = { cardId: a.cardId, text: a.text };
     const teamSize = id === 'setup-team-size' ? (a.cardId ? (a.cardId as TeamSize) : teamSizeFromText(a.text ?? '')) : this.state.teamSize;
     if (i + 1 < SETUP.length) this.set({ teamSize, decisions: [...rest(), setupDecision(i + 1)], setupStep: i + 1 });
     else await this.commit(() => ({ teamSize, decisions: rest(), setupStep: null, progress: 0, staff: this.withTools(createStaff(teamSize ?? 'small')) }));
+    note();
     return { accepted };
   }
   askDecision(input: AskInput): string {
@@ -400,7 +404,7 @@ export class OfficeCore implements OfficeApi {
     }
     const tool: ToolEntry = {
       id: p.name, name: p.name, category: 'other', install: { via: p.type, argv: p.argv }, custom: true, pkg: p.pkg,
-      home: suggestRoom('worker', this.state.rooms) ?? 'teamA',
+      home: 'ceo',
     };
     return this.pending('도구', `${p.name} 직접 설치`, [p.argv.join(' ')], () => this.install(tool, tool.home),
       '허용 목록에 없는 도구예요. 명령을 꼭 확인하세요');
