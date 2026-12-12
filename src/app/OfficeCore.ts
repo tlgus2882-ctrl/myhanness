@@ -37,7 +37,7 @@ export function initialState(opts: { setupDone?: boolean; teamSize?: TeamSize; u
     teamSize: done ? size : null, rooms: structuredClone(DEFAULT_ROOMS),
     staff: [], tools: structuredClone(ALLOWLIST), installed, disconnected: [], needsAuth: [],
     placements: installed.map(id => ({ id: `place-${id}`, toolId: id, room: ALLOWLIST.find(t => t.id === id)!.home })),
-    runtimes: structuredClone(DEFAULT_RUNTIMES), trustedRuntimes: [], decisions: done ? [] : [setupDecision(0)], setupStep: done ? null : 0,
+    runtimes: structuredClone(DEFAULT_RUNTIMES), trustedRuntimes: [], trustedGemini: null, decisions: done ? [] : [setupDecision(0)], setupStep: done ? null : 0,
     stage: STAGES[0], stages: STAGES, progress: done ? 0 : null,
     usage: opts.usageUnknown ? { fiveHour: null, weekly: null, context: null } : { fiveHour: 38, weekly: 19, context: 22 },
     displayLevel: 2, availableLevels: [1, 2, 3], log: [],

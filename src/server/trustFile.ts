@@ -23,11 +23,20 @@ const entries = (all: Record<string, unknown>, k: string): Trust[] => {
 
 export async function readTrusted(root: string): Promise<Trust[]> { return entries((await readAll(trustPath())).all, await key(root)); }
 
-export async function addTrusted(root: string, rt: Trust): Promise<void> {
+type Project = { runtimes?: unknown; gemini?: { fingerprint?: unknown } };
+const project = (all: Record<string, unknown>, k: string): Project | undefined => all.projects && typeof all.projects === 'object' ? (all.projects as Record<string, Project>)[k] : undefined;
+
+export async function readGeminiTrust(root: string): Promise<string | null> {
+  const f = project((await readAll(trustPath())).all, await key(root))?.gemini?.fingerprint;
+  return typeof f === 'string' ? f : null;
+}
+
+/** 프로젝트 항목 하나를 고쳐 쓴다. edit이 null을 돌려주면 쓰지 않는다. 항목의 다른 키는 지킨다 */
+async function updateProject(root: string, edit: (cur: Project, all: Record<string, unknown>) => Project | null): Promise<void> {
   const path = trustPath(), [{ all, corrupt }, k] = [await readAll(path), await key(root)];
-  const cur = entries(all, k);
-  if (cur.some(t => t.name === rt.name && t.argv.join('\0') === rt.argv.join('\0'))) return;
-  const projects = { ...(all.projects && typeof all.projects === 'object' ? all.projects : {}), [k]: { runtimes: [...cur, { name: rt.name, argv: rt.argv }] } };
+  const next = edit(project(all, k) ?? {}, all);
+  if (!next) return;
+  const projects = { ...(all.projects && typeof all.projects === 'object' ? all.projects : {}), [k]: next };
   const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
   try {
     await mkdir(dirname(path), { recursive: true });
@@ -39,3 +48,11 @@ export async function addTrusted(root: string, rt: Trust): Promise<void> {
     throw new Error(`이 컴퓨터에 승인 기록을 쓰지 못했어요(${path}). 폴더 권한을 확인해 주세요`);
   }
 }
+
+export const addTrusted = (root: string, rt: Trust): Promise<void> => updateProject(root, cur => {
+  const list = Array.isArray(cur.runtimes) ? cur.runtimes.filter(isTrust) : [];
+  if (list.some(t => t.name === rt.name && t.argv.join('\0') === rt.argv.join('\0'))) return null;
+  return { ...cur, runtimes: [...list, { name: rt.name, argv: rt.argv }] };
+});
+
+export const setGeminiTrust = (root: string, fingerprint: string): Promise<void> => updateProject(root, cur => ({ ...cur, gemini: { fingerprint } }));
