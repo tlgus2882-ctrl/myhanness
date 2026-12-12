@@ -5,7 +5,7 @@ const layers: Layer[] = [];
 let listening = false;
 
 function onKey(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || !layers.length) return;
+  if (e.key !== 'Escape' || !layers.length || e.isComposing) return; // 한글 조합 중 Esc는 조합 취소이지 닫기가 아니다
   // 가장 높은 층, 같으면 나중에 등록된 층 하나만 닫는다
   const top = layers.reduce((a, b) => (b.level >= a.level ? b : a));
   top.close.current();

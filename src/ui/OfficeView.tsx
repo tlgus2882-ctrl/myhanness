@@ -58,6 +58,7 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
     if (e.leaving) return [r.door, doorY(r)];
     return e.at === e.home ? deskP(e, r) : seatIn(r, byAt(e.at!).indexOf(e));
   };
+  const desked = state.staff.filter(e => e.home && rects[e.home]);
   const nameOf = (id: string) => state.tools.find(t => t.id === id)?.name ?? id;
 
   return (
@@ -81,8 +82,8 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
             </section>
           );
         })}
-        {state.staff.filter(e => e.home && rects[e.home]).map(e => (
-          <Item key={`desk-${e.id}`} className="desk" label={`책상 (${ROLE_KO[e.role]}${state.staff.some(o => o !== e && o.role === e.role) ? ` ${state.staff.filter(o => o.role === e.role).indexOf(e) + 1}` : ''})`} p={deskP(e, rects[e.home!])} rect={rects[e.home!]} zoom={zoom}
+        {desked.map(e => (
+          <Item key={`desk-${e.id}`} className="desk" label={`책상 (${ROLE_KO[e.role]}${desked.filter(o => o.role === e.role).length > 1 ? ` ${desked.filter(o => o.role === e.role).indexOf(e) + 1}` : ''})`} p={deskP(e, rects[e.home!])} rect={rects[e.home!]} zoom={zoom}
             onDrop={(p) => api.setSeat(e.id, rel(rects[e.home!], p))}><span /></Item>
         ))}
         {state.placements.filter(p => rects[p.room]).map(pl => {
