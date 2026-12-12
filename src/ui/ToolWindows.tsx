@@ -58,6 +58,10 @@ export function InstallWindow({ api, state, toolId, selectedRoom, onClose }: Ctx
   return <RequestWindow api={api} title={`${nameOf(state, toolId)} 설치`} label="실행" onClose={onClose} request={() => api.requestInstall(toolId, selectedRoom ?? undefined)} />;
 }
 
+export function TrustRuntimeWindow({ api, name, onClose }: Ctx & { name: string }) {
+  return <RequestWindow api={api} title="프로그램 승인" label="실행" onClose={onClose} request={() => api.requestTrustRuntime(name)} />;
+}
+
 const STATE = { disconnect: ['연결 끊기', 'requestDisconnect'], reconnect: ['다시 연결', 'requestReconnect'], delete: ['삭제', 'requestDelete'] } as const;
 export function ToolStateWindow({ api, state, toolId, action, onClose }: Ctx & { toolId: string; action: keyof typeof STATE }) {
   const [label, fn] = STATE[action];

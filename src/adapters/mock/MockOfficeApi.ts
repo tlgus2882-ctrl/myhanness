@@ -9,7 +9,7 @@ const mockEffects = (ran: string[][]): Effects => ({
   run: async argv => { ran.push(argv); },
   detectBins: async tool => [tool.name],
   setDeny: async () => {}, setStatusLine: async () => {}, writeAgent: async () => {}, removeAgent: async () => {},
-  save: async () => {}, deliver: async () => {}, localIgnored: async () => true,
+  save: async () => {}, deliver: async () => {}, trustRuntime: async () => {}, localIgnored: async () => true,
 });
 
 export class MockOfficeApi extends OfficeCore {

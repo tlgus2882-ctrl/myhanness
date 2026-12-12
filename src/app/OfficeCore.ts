@@ -8,14 +8,14 @@ import { applyHook, type Signal } from '../domain/signals';
 import { appendLog, type LogEntry, type LogKind } from '../domain/meters';
 import { previewAddEmployee, previewAddRuntime, previewRemoveRooms } from '../domain/previews';
 import { addRoom, DEFAULT_ROOMS, removeRooms, resizeRoom, workRooms, type RoomId } from '../domain/rooms';
-import { DEFAULT_RUNTIMES, validateRuntime } from '../domain/runtimes';
+import { DEFAULT_RUNTIMES, isTrusted, validateRuntime } from '../domain/runtimes';
 import { SETUP, setupDecision, teamSizeFromText } from '../domain/setup';
 import { assignRole, canMove, createStaff, removable, suggestRoom, type Employee, type TeamSize } from '../domain/team';
 import { denyRules, parseInstall, toolState, uninstallArgv, type ToolEntry } from '../domain/tools';
 import { STATUSLINE_PREVIEW } from '../domain/statusLine';
 import { isBinName } from '../domain/settingsLocal';
 import type { TeamFileV1 } from '../domain/teamFile';
-import { readWorkLine, workKind, workResult } from '../domain/work';
+import { readWorkLine, runsProjectContent, workArgv, workKind, workResult } from '../domain/work';
 
 const STAGES = ['ADR', '플랜', '프로토타입', 'MVP', '페르소나', '개선 루프'];
 const BUF = 200;
@@ -37,7 +37,7 @@ export function initialState(opts: { setupDone?: boolean; teamSize?: TeamSize; u
     teamSize: done ? size : null, rooms: structuredClone(DEFAULT_ROOMS),
     staff: [], tools: structuredClone(ALLOWLIST), installed, disconnected: [], needsAuth: [],
     placements: installed.map(id => ({ id: `place-${id}`, toolId: id, room: ALLOWLIST.find(t => t.id === id)!.home })),
-    runtimes: structuredClone(DEFAULT_RUNTIMES), decisions: done ? [] : [setupDecision(0)], setupStep: done ? null : 0,
+    runtimes: structuredClone(DEFAULT_RUNTIMES), trustedRuntimes: [], decisions: done ? [] : [setupDecision(0)], setupStep: done ? null : 0,
     stage: STAGES[0], stages: STAGES, progress: done ? 0 : null,
     usage: opts.usageUnknown ? { fiveHour: null, weekly: null, context: null } : { fiveHour: 38, weekly: 19, context: 22 },
     displayLevel: 2, availableLevels: [1, 2, 3], log: [],
@@ -240,6 +240,17 @@ export class OfficeCore implements OfficeApi {
       return `없는 직원이에요. 맡길 수 있는 직원: ${ids.join(', ') || '없음'}`;
     }
     if (runtime.limitTools) return `${e.name}: Claude 직원이에요. 서브에이전트로 맡겨 주세요.`;
+    if (!isTrusted(runtime, this.state.trustedRuntimes)) {
+      if (!this.state.decisions.some(d => d.status === 'open' && d.runtimeTrust === runtime.name)) {
+        const d = createDecision({
+          id: `runtime-trust-${crypto.randomUUID()}`, source: 'app', risky: true, runtimeTrust: runtime.name,
+          question: `팀 파일의 프로그램 ${runtime.name}을(를) 이 컴퓨터에서 쓰려면 승인이 필요해요`,
+          cards: [{ id: 'open', label: '승인 창 열기' }, { id: 'later', label: '나중에' }],
+        });
+        this.set({ decisions: [...this.state.decisions, d] }, false);
+      }
+      return `${e.name}: 이 컴퓨터에서 아직 승인하지 않은 프로그램(${runtime.name})이에요. 사무실 화면의 결재함에서 승인해 주세요.`;
+    }
     if (e.working || this.jobs.has(e.id)) return `${e.name}: 지금 일하는 중이에요.`;
     const hhmm = () => new Date().toTimeString().slice(0, 5);
     const kind = workKind(runtime), key = `c:${e.id}`;
@@ -520,8 +531,25 @@ export class OfficeCore implements OfficeApi {
     if ('error' in rt) throw new Error(rt.error);
     return this.pending('도구', `${rt.name} 프로그램 추가`, previewAddRuntime(rt), async () => {
       if (this.state.runtimes.some(r => r.name === rt.name)) throw new Error('이미 있는 이름이에요');
-      await this.commit(() => ({ runtimes: [...this.state.runtimes, rt] }));
+      const t = { name: rt.name, argv: rt.argv };
+      await this.commit(() => ({ runtimes: [...this.state.runtimes, rt], trustedRuntimes: [...this.state.trustedRuntimes, t] }), async () => { await this.effects.trustRuntime?.(t); });
     });
+  }
+  async requestTrustRuntime(name: string) {
+    const rt = this.state.runtimes.find(r => r.name === name);
+    if (!rt) throw new Error('없는 프로그램이에요');
+    if (isTrusted(rt, this.state.trustedRuntimes)) throw new Error('이미 승인한 프로그램이에요');
+    const t = { name, argv: [...rt.argv] }; // 미리보기로 보여 준 명령만 승인한다
+    return this.pending('도구', `${name} 프로그램 승인`, [t.argv.join(' '), ...(workKind(rt) !== 'other' ? [`실제로 실행되는 모양: ${workArgv(rt, '프로그램 기본값', '<할 일 내용>', '<프로젝트 폴더>').join(' ')}`] : [])], async () => {
+      const cur = this.state.runtimes.find(r => r.name === name);
+      if (!cur || cur.argv.length !== t.argv.length || cur.argv.some((a, i) => a !== t.argv[i])) throw new Error('프로그램 명령이 바뀌었어요. 승인 창을 다시 열어 주세요');
+      if (isTrusted(cur, this.state.trustedRuntimes)) return;
+      await this.commit(() => ({
+        trustedRuntimes: [...this.state.trustedRuntimes, t],
+        decisions: this.state.decisions.filter(d => !(d.status === 'open' && d.runtimeTrust === name)),
+      }), async () => { await this.effects.trustRuntime?.(t); });
+    }, '팀 파일에 적힌 프로그램이에요. 승인하면 직원에게 일을 맡길 때 이 명령이 실행돼요. 명령을 꼭 확인하세요'
+      + (runsProjectContent(workArgv(rt, '프로그램 기본값', '<할 일 내용>', '<프로젝트 폴더>')) ? ' 이 명령은 프로젝트 안의 파일이나 맡기는 내용을 코드로 실행할 수 있어요. 파일이 바뀌어도 다시 묻지 않아요' : ''), true);
   }
   async requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>) {
     const { rooms, staff } = this.state;

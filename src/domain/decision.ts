@@ -2,7 +2,7 @@ export type Channel = 'app' | 'chat';
 export interface Card { id: string; label: string; detail?: string; recommended?: boolean }
 export interface Decision {
   id: string; question: string; cards: Card[]; risky: boolean; source: 'claude' | 'app';
-  status: 'open' | 'answered'; movedToChat: boolean; open?: boolean; toolRequest?: string;
+  status: 'open' | 'answered'; movedToChat: boolean; open?: boolean; toolRequest?: string; runtimeTrust?: string;
   answer?: { cardId?: string; text?: string; via: Channel };
 }
 

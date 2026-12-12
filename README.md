@@ -57,6 +57,8 @@ pnpm office -- --project <폴더>     # 폴더를 안 쓰면 명령을 친 폴�
 3. 진행은 직원 상태와 콘솔에 보이고, 직원 창의 "일 멈추기"로 끊을 수 있어요.
 4. 결과는 받은 편지함으로 가서, 코디네이터에게는 다음에 말할 때 전해져요([ADR 0012](docs/adr/0012-other-ai-and-plugin.md)).
 
+팀 파일에 적힌 다른 AI 프로그램(기본 Claude Code·Codex·Gemini 말고)은 처음 일을 맡길 때 결재함에 승인 카드가 떠요. 명령을 확인하고 승인하면 그 뒤로는 바로 실행돼요.
+
 Claude 직원에게는 쓰지 않아요(서브에이전트로 맡겨요). 손으로 돌려 보는 순서는 [docs/guides/other-ai-smoke.md](docs/guides/other-ai-smoke.md)에 있어요.
 
 ### 플러그인(신호)
@@ -179,7 +181,8 @@ tests/
 | 옛 팀 파일로도 앱 열기 (PR #30, #31) | 완료, main에 머지 |
 | P1 묶음 (#12 입력 검사, #14 접근성·키보드, #15 설계 누락, PR #33) | 완료, beta1에 머지 → main 릴리스(PR #34) |
 | 1차 MVP 최종 리뷰 = 페르소나 테스트 (첫 사용자·하네스 숙련자·보안 중시, 통과선 충족) | 완료. P0 [#35](https://github.com/tlgus2882-ctrl/myhanness/issues/35)·[#36](https://github.com/tlgus2882-ctrl/myhanness/issues/36)·[#37](https://github.com/tlgus2882-ctrl/myhanness/issues/37)과 묶음 [#38](https://github.com/tlgus2882-ctrl/myhanness/issues/38)·[#39](https://github.com/tlgus2882-ctrl/myhanness/issues/39)·[#40](https://github.com/tlgus2882-ctrl/myhanness/issues/40)이 나왔어요 |
-| P0 묶음 (`fix/p0-persona`) | #35 팀 파일의 직접 추가 도구 다시 검사 + 확인 체크, #36 MCP 인증 필요 표시와 "다시 확인", #37 가구 동작 설명 |
+| P0 묶음 (`fix/p0-persona`) | 완료, beta1에 머지(PR #42) → main 릴리스(PR #43) |
+| #41 실행 프로그램 승인 (`fix/runtime-trust`) | 팀 파일에서 온 다른 AI 프로그램은 이 컴퓨터에서 한 번 승인해야 실행돼요. 승인 기록은 프로젝트 밖 `~/.harness-office/trust.json`에 둬요 |
 
 ## 다음에 할 일
 

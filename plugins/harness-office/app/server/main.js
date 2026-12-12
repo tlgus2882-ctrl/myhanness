@@ -1,9 +1,10 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
-import { basename, dirname, extname, join, resolve, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { homedir } from "node:os";
 import { spawn } from "node:child_process";
 // src/domain/allowlist.ts
 var cli = (id, name, category, home) => ({
@@ -560,10 +561,13 @@ var DEFAULT_RUNTIMES = [
 	}
 ];
 var withDefaultRuntimes = (saved) => [...saved, ...DEFAULT_RUNTIMES.filter((d) => !saved.some((r) => r.name === d.name))];
+/** 기본 프로그램 이름 흉내(대소문자·앞뒤 공백 무시) */
+var isDefaultLookalike = (name) => DEFAULT_RUNTIMES.some((d) => d.name.toLowerCase() === name.trim().toLowerCase());
 function validateRuntime(input, existing) {
 	const name = input.name.trim(), cmd = input.cmd.trim();
 	if (!name || !cmd) return { error: "이름과 명령을 입력해 주세요" };
 	if (existing.some((r) => r.name === name)) return { error: "이미 있는 이름이에요" };
+	if (isDefaultLookalike(name)) return { error: "기본 프로그램과 겹치는 이름이에요" };
 	if (SHELL_CHARS.test(cmd)) return { error: SHELL_MSG };
 	const models = input.models.split(",").map((m) => m.trim()).filter(Boolean);
 	return {
@@ -573,6 +577,28 @@ function validateRuntime(input, existing) {
 		signal: input.signal,
 		limitTools: false
 	};
+}
+/** 기본 프로그램 그대로이거나, 이 컴퓨터에서 name·argv가 모두 같게 승인한 것만 true */
+var isTrusted = (rt, trusted) => [...DEFAULT_RUNTIMES, ...trusted].some((t) => t.name === rt.name && t.argv.length === rt.argv.length && t.argv.every((a, i) => a === rt.argv[i]));
+var strs$1 = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
+/** 팀 파일의 실행 프로그램: 모양이 깨진 항목·검사 실패·기본 이름 흉내(대소문자·공백 무시)는 버린다 */
+function teamRuntimes(raw) {
+	if (!Array.isArray(raw)) return [];
+	const out = [];
+	for (const r of raw) {
+		if (!r || typeof r !== "object") continue;
+		const { name, argv, models, signal } = r;
+		if (typeof name !== "string" || !strs$1(argv) || !strs$1(models) || signal !== "json" && signal !== "text") continue;
+		const v = validateRuntime({
+			name,
+			cmd: argv.join(" "),
+			signal,
+			models: models.join(",")
+		}, out);
+		if ("error" in v) continue;
+		out.push(v);
+	}
+	return out;
 }
 // src/domain/setup.ts
 var SETUP = [
@@ -1037,6 +1063,21 @@ function readWorkLine(kind, raw, now) {
 function workResult(name, r) {
 	return ("stopped" in r ? `${name}의 일을 멈췄어요` : r.ok ? `${name}의 결과: ${r.answer}` : `${name}의 일이 실패했어요: ${r.reason}`).replace(/[\r\n\t]+/g, " ").slice(0, 4e3);
 }
+var RUNNERS = /* @__PURE__ */ new Set([
+	"sh",
+	"bash",
+	"zsh",
+	"fish",
+	"node",
+	"python",
+	"python3",
+	"ruby",
+	"perl",
+	"deno",
+	"bun"
+]);
+/** 명령이 프로젝트 안의 파일이나 맡긴 내용을 코드로 실행할 수 있는 모양이면 true */
+var runsProjectContent = (argv) => argv.slice(1).some((a) => a.startsWith("./") || a.startsWith("../")) || !!argv[0]?.includes("/") && !argv[0].startsWith("/") || RUNNERS.has(last(argv[0] ?? "")) && argv.slice(1).some((a) => a === "-c" || a === "-e" || a === "--eval");
 // src/app/OfficeCore.ts
 var STAGES = [
 	"ADR",
@@ -1073,6 +1114,7 @@ function initialState(opts = {}) {
 			room: ALLOWLIST.find((t) => t.id === id).home
 		})),
 		runtimes: structuredClone(DEFAULT_RUNTIMES),
+		trustedRuntimes: [],
 		decisions: done ? [] : [setupDecision(0)],
 		setupStep: done ? null : 0,
 		stage: STAGES[0],
@@ -1389,6 +1431,26 @@ var OfficeCore = class {
 		const runtime = e && rtOf(e);
 		if (!e || !runtime) return `없는 직원이에요. 맡길 수 있는 직원: ${this.state.staff.filter((x) => rtOf(x) && !rtOf(x).limitTools).map((x) => x.id).join(", ") || "없음"}`;
 		if (runtime.limitTools) return `${e.name}: Claude 직원이에요. 서브에이전트로 맡겨 주세요.`;
+		if (!isTrusted(runtime, this.state.trustedRuntimes)) {
+			if (!this.state.decisions.some((d) => d.status === "open" && d.runtimeTrust === runtime.name)) {
+				const d = createDecision({
+					id: `runtime-trust-${crypto.randomUUID()}`,
+					source: "app",
+					risky: true,
+					runtimeTrust: runtime.name,
+					question: `팀 파일의 프로그램 ${runtime.name}을(를) 이 컴퓨터에서 쓰려면 승인이 필요해요`,
+					cards: [{
+						id: "open",
+						label: "승인 창 열기"
+					}, {
+						id: "later",
+						label: "나중에"
+					}]
+				});
+				this.set({ decisions: [...this.state.decisions, d] }, false);
+			}
+			return `${e.name}: 이 컴퓨터에서 아직 승인하지 않은 프로그램(${runtime.name})이에요. 사무실 화면의 결재함에서 승인해 주세요.`;
+		}
 		if (e.working || this.jobs.has(e.id)) return `${e.name}: 지금 일하는 중이에요.`;
 		const hhmm = () => (/* @__PURE__ */ new Date()).toTimeString().slice(0, 5);
 		const kind = workKind(runtime), key = `c:${e.id}`;
@@ -1780,8 +1842,37 @@ var OfficeCore = class {
 		if ("error" in rt) throw new Error(rt.error);
 		return this.pending("도구", `${rt.name} 프로그램 추가`, previewAddRuntime(rt), async () => {
 			if (this.state.runtimes.some((r) => r.name === rt.name)) throw new Error("이미 있는 이름이에요");
-			await this.commit(() => ({ runtimes: [...this.state.runtimes, rt] }));
+			const t = {
+				name: rt.name,
+				argv: rt.argv
+			};
+			await this.commit(() => ({
+				runtimes: [...this.state.runtimes, rt],
+				trustedRuntimes: [...this.state.trustedRuntimes, t]
+			}), async () => {
+				await this.effects.trustRuntime?.(t);
+			});
 		});
+	}
+	async requestTrustRuntime(name) {
+		const rt = this.state.runtimes.find((r) => r.name === name);
+		if (!rt) throw new Error("없는 프로그램이에요");
+		if (isTrusted(rt, this.state.trustedRuntimes)) throw new Error("이미 승인한 프로그램이에요");
+		const t = {
+			name,
+			argv: [...rt.argv]
+		};
+		return this.pending("도구", `${name} 프로그램 승인`, [t.argv.join(" "), ...workKind(rt) !== "other" ? [`실제로 실행되는 모양: ${workArgv(rt, "프로그램 기본값", "<할 일 내용>", "<프로젝트 폴더>").join(" ")}`] : []], async () => {
+			const cur = this.state.runtimes.find((r) => r.name === name);
+			if (!cur || cur.argv.length !== t.argv.length || cur.argv.some((a, i) => a !== t.argv[i])) throw new Error("프로그램 명령이 바뀌었어요. 승인 창을 다시 열어 주세요");
+			if (isTrusted(cur, this.state.trustedRuntimes)) return;
+			await this.commit(() => ({
+				trustedRuntimes: [...this.state.trustedRuntimes, t],
+				decisions: this.state.decisions.filter((d) => !(d.status === "open" && d.runtimeTrust === name))
+			}), async () => {
+				await this.effects.trustRuntime?.(t);
+			});
+		}, "팀 파일에 적힌 프로그램이에요. 승인하면 직원에게 일을 맡길 때 이 명령이 실행돼요. 명령을 꼭 확인하세요" + (runsProjectContent(workArgv(rt, "프로그램 기본값", "<할 일 내용>", "<프로젝트 폴더>")) ? " 이 명령은 프로젝트 안의 파일이나 맡기는 내용을 코드로 실행할 수 있어요. 파일이 바뀌어도 다시 묻지 않아요" : ""), true);
 	}
 	async requestRemoveRooms(ids, moves) {
 		const { rooms, staff } = this.state;
@@ -1878,6 +1969,7 @@ var CALLABLE = /* @__PURE__ */ new Set([
 	"requestAddEmployee",
 	"requestRemoveEmployees",
 	"requestAddRuntime",
+	"requestTrustRuntime",
 	"requestRemoveRooms",
 	"approve",
 	"setDisplayLevel",
@@ -2221,6 +2313,70 @@ function parseLocalFile(text) {
 		disconnected: strs
 	});
 }
+// src/server/trustFile.ts
+var defaultPath = () => join(homedir(), ".harness-office", "trust.json");
+var trustPath = () => {
+	const e = process.env.HARNESS_OFFICE_TRUST;
+	return e && isAbsolute(e) ? e : defaultPath();
+};
+var key = (root) => realpath(root).catch(() => resolve(root));
+var isTrust = (t) => !!t && typeof t === "object" && typeof t.name === "string" && Array.isArray(t.argv) && t.argv.every((a) => typeof a === "string");
+/** corrupt: 파일은 있는데 읽을 수 없는 내용 */
+async function readAll(path) {
+	let text;
+	try {
+		text = await readFile(path, "utf8");
+	} catch {
+		return {
+			all: {},
+			corrupt: false
+		};
+	}
+	try {
+		const v = JSON.parse(text);
+		if (v && typeof v === "object" && !Array.isArray(v)) return {
+			all: v,
+			corrupt: false
+		};
+	} catch {}
+	return {
+		all: {},
+		corrupt: true
+	};
+}
+var entries = (all, k) => {
+	const p = all.projects && typeof all.projects === "object" ? all.projects[k] : void 0;
+	return Array.isArray(p?.runtimes) ? p.runtimes.filter(isTrust) : [];
+};
+async function readTrusted(root) {
+	return entries((await readAll(trustPath())).all, await key(root));
+}
+async function addTrusted(root, rt) {
+	const path = trustPath(), [{ all, corrupt }, k] = [await readAll(path), await key(root)];
+	const cur = entries(all, k);
+	if (cur.some((t) => t.name === rt.name && t.argv.join("\0") === rt.argv.join("\0"))) return;
+	const projects = {
+		...all.projects && typeof all.projects === "object" ? all.projects : {},
+		[k]: { runtimes: [...cur, {
+			name: rt.name,
+			argv: rt.argv
+		}] }
+	};
+	const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
+	try {
+		await mkdir(dirname(path), { recursive: true });
+		if (corrupt) await rename(path, `${path}.broken-${Date.now()}`);
+		await writeFile(tmp, JSON.stringify({
+			...all,
+			version: 1,
+			projects
+		}, null, 2) + "\n");
+		await rename(tmp, path);
+	} catch {
+		await rm(tmp, { force: true }).catch(() => {});
+		throw new Error(`이 컴퓨터에 승인 기록을 쓰지 못했어요(${path}). 폴더 권한을 확인해 주세요`);
+	}
+}
 // src/server/loadState.ts
 var MCP_TIMEOUT = 1e4;
 var mcpGet = (id, root, runner) => runner.run([
@@ -2306,16 +2462,6 @@ function normalizeCustomTools(raw, rooms) {
 		inert
 	};
 }
-/** 팀 파일의 실행 프로그램: 검사를 통과 못 하거나 기본 프로그램 이름을 가로채면 버린다 */
-var safeRuntimes = (rts) => rts.filter((r) => {
-	const v = validateRuntime({
-		name: r.name,
-		cmd: r.argv.join(" "),
-		signal: r.signal,
-		models: r.models.join(",")
-	}, []);
-	return !("error" in v) && !DEFAULT_RUNTIMES.some((d) => d.name === v.name);
-});
 async function loadState(root, runner) {
 	const files = new ProjectFiles(root);
 	const [teamText, localText] = [await files.read(TEAM_FILE), await files.read(LOCAL_FILE)];
@@ -2338,6 +2484,7 @@ async function loadState(root, runner) {
 	}).map((t) => t.id) : [];
 	const state = {
 		...base,
+		trustedRuntimes: await readTrusted(root),
 		tools,
 		installed,
 		needsAuth,
@@ -2352,7 +2499,7 @@ async function loadState(root, runner) {
 	if (team) Object.assign(state, {
 		teamSize: team.teamSize,
 		rooms: team.rooms,
-		runtimes: withDefaultRuntimes(safeRuntimes(team.runtimes)),
+		runtimes: withDefaultRuntimes(teamRuntimes(team.runtimes)),
 		displayLevel: team.displayLevel,
 		setupStep: team.setupStep,
 		decisions: team.setupStep === null ? [] : [setupDecision(team.setupStep)],
@@ -2524,6 +2671,7 @@ function nodeEffects(root, runner) {
 			await files.write(TEAM_FILE, json(team));
 			await files.write(LOCAL_FILE, json(local));
 		},
+		trustRuntime: (rt) => addTrusted(root, rt),
 		async mcpStatus(id) {
 			const r = await runner.run([
 				"claude",
