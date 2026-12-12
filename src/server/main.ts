@@ -39,11 +39,12 @@ async function main() {
   if (url) { console.log(`이미 실행 중이에요: ${url}`); return; }
 
   const token = (/^[0-9a-f]{64}$/.test(info.token ?? '') ? info.token! : randomBytes(32).toString('hex'));
-  const { state, setupAnswers } = await loadState(root, spawnRunner);
+  const { state, setupAnswers, authCheck } = await loadState(root, spawnRunner);
   const api = new OfficeCore(state, nodeEffects(root, spawnRunner), setupAnswers);
   const web = resolve(dirname(fileURLToPath(import.meta.url)), '../web');
   const server = await startPreferring({ api, core: api, webRoot: existsSync(web) ? web : null, token }, info.port);
 
+  for (const id of authCheck) api.recheckTool(id).catch(() => {}); // 느린 MCP 확인이 앱 열기를 막지 않게 서버가 뜬 뒤에 한다
   await files.write('.claude/harness-office/.gitignore', '*\n'); // 토큰이 저장소에 커밋되지 않게
   await files.write(SERVER_JSON, JSON.stringify({ port: server.port, token, pid: process.pid }), 0o600);
   console.log(`http://127.0.0.1:${server.port}/?code=${server.issueCode()}`);

@@ -119,6 +119,7 @@ export class RemoteOfficeApi implements OfficeApi {
   requestDisconnect(toolId: string) { return this.call<Pending>('requestDisconnect', toolId); }
   requestReconnect(toolId: string) { return this.call<Pending>('requestReconnect', toolId); }
   requestDelete(toolId: string) { return this.call<Pending>('requestDelete', toolId); }
+  recheckTool(toolId: string) { return this.call<void>('recheckTool', toolId); }
   setToolBins(toolId: string, bins: string[]) { return this.call<void>('setToolBins', toolId, bins); }
   requestAddEmployee(input: Parameters<OfficeApi['requestAddEmployee']>[0]) { return this.call<Pending>('requestAddEmployee', input); }
   requestRemoveEmployees(ids: string[]) { return this.call<Pending>('requestRemoveEmployees', ids); }

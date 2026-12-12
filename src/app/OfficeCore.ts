@@ -35,7 +35,7 @@ export function initialState(opts: { setupDone?: boolean; teamSize?: TeamSize; u
   const installed = ['github', 'notion', 'vercel'];
   const s: OfficeState = {
     teamSize: done ? size : null, rooms: structuredClone(DEFAULT_ROOMS),
-    staff: [], tools: structuredClone(ALLOWLIST), installed, disconnected: [],
+    staff: [], tools: structuredClone(ALLOWLIST), installed, disconnected: [], needsAuth: [],
     placements: installed.map(id => ({ id: `place-${id}`, toolId: id, room: ALLOWLIST.find(t => t.id === id)!.home })),
     runtimes: structuredClone(DEFAULT_RUNTIMES), decisions: done ? [] : [setupDecision(0)], setupStep: done ? null : 0,
     stage: STAGES[0], stages: STAGES, progress: done ? 0 : null,
@@ -116,10 +116,10 @@ export class OfficeCore implements OfficeApi {
     return p;
   }
   protected fail(msg: string): never { throw new Error(msg); }
-  protected pending(kind: LogKind, title: string, preview: string[], apply: () => Promise<void>, warn?: string): Pending {
+  protected pending(kind: LogKind, title: string, preview: string[], apply: () => Promise<void>, warn?: string, confirm?: true): Pending {
     const approvalId = `approval-${crypto.randomUUID()}`;
     this.approvals.set(approvalId, { kind, title, apply });
-    return { approvalId, title, preview, warn };
+    return { approvalId, title, preview, warn, ...(confirm && { confirm }) };
   }
   /** 바깥 일(pre) → 직원 파일 맞추기 → 상태 바꾸기. 바깥 일이 실패하면 상태는 그대로다 */
   protected async commit(build: () => Partial<OfficeState>, pre?: () => Promise<void>) {
@@ -150,16 +150,17 @@ export class OfficeCore implements OfficeApi {
   private async install(tool: ToolEntry, room: RoomId) {
     if (this.state.installed.includes(tool.id) || (tool.custom && this.state.tools.some(t => t.id === tool.id))) throw new Error('이미 설치되어 있어요');
     if (!this.state.rooms.some(r => r.id === room)) throw new Error(`없는 방: ${room}`);
-    let t = tool;
+    let t = tool, auth = false;
     await this.commit(() => {
       const s = this.state, installed = [...s.installed, t.id], next = { ...s, installed };
       const tools = s.tools.some(x => x.id === t.id) ? s.tools : [...s.tools, t];
       return {
-        tools, installed, placements: [...s.placements, { id: `place-${++this.seq}`, toolId: t.id, room }],
+        tools, installed, needsAuth: auth ? [...s.needsAuth, t.id] : s.needsAuth, placements: [...s.placements, { id: `place-${++this.seq}`, toolId: t.id, room }],
         staff: s.staff.map(e => ({ ...e, tools: limits(e, s) ? connectedMcp({ ...next, tools }) : [] })),
       };
     }, async () => {
       await this.effects.run(tool.install.argv);
+      if (tool.install.via === 'mcp') auth = (await this.effects.mcpStatus?.(tool.id)) === 'needsAuth';
       if (tool.custom && tool.install.via === 'cli') t = { ...tool, bins: await this.effects.detectBins(tool) };
     });
   }
@@ -394,7 +395,14 @@ export class OfficeCore implements OfficeApi {
     this.room(room);
     const check = checkInstall(tool); // 버전 입력이 없으면 context7은 여기서 거부된다
     if (!check.ok) throw new Error(check.reason);
-    return this.pending('도구', `${tool.name} 설치`, [tool.install.argv.join(' ')], () => this.install(tool, room));
+    const { argv } = tool.install, cmd = argv.join(' ');
+    if (!tool.custom && ALLOWLIST.some(t => t.id === tool.id)) return this.pending('도구', `${tool.name} 설치`, [cmd], () => this.install(tool, room));
+    // 팀 파일에서 읽은 직접 추가 도구는 믿지 않고 설치 때 다시 검사한다
+    const p = parseInstall(cmd);
+    const why = !p.ok ? p.reason : p.argv.length !== argv.length || p.argv.some((a, i) => a !== argv[i]) ? '명령 모양이 바뀌었어요' : '';
+    if (why) throw new Error(`팀 파일에 적힌 명령이 검사를 통과하지 못했어요: ${why}`);
+    return this.pending('도구', `${tool.name} 설치`, [cmd], () => this.install(tool, room),
+      '허용 목록에 없는 도구예요(팀 파일에 적힌 명령). 명령을 꼭 확인하세요', true);
   }
   async requestCustomInstall(command: string) {
     const p = parseInstall(command);
@@ -421,7 +429,7 @@ export class OfficeCore implements OfficeApi {
     if (toolState(toolId, s.installed, s.disconnected) !== 'connected') throw new Error('연결된 도구가 아니에요');
     const preview = this.denyPreview(tool, '+=');
     assertWritable('.claude/settings.local.json');
-    const warn = (await this.effects.localIgnored()) ? undefined : 'settings.local.json이 .gitignore에 없어요. 커밋하면 다른 사람에게도 적용돼요';
+    const warn = ['프로그램은 지우지 않아요. 직원들이 이 도구를 못 쓰게 차단 규칙만 더해요', (await this.effects.localIgnored()) ? '' : 'settings.local.json이 .gitignore에 없어요. 커밋하면 다른 사람에게도 적용돼요'].filter(Boolean).join('. ');
     return this.pending('도구', `${tool.name} 연결 끊기`, preview, async () => {
       if (toolState(toolId, this.state.installed, this.state.disconnected) !== 'connected') throw new Error('연결된 도구가 아니에요');
       await this.commit(() => ({
@@ -442,6 +450,14 @@ export class OfficeCore implements OfficeApi {
       }, () => this.effects.setDeny([], denyRules(this.tool(toolId))));
     });
   }
+  async recheckTool(toolId: string) {
+    const tool = this.tool(toolId);
+    if (tool.install.via !== 'mcp' || !this.state.installed.includes(toolId)) throw new Error('설치된 MCP 도구만 다시 확인할 수 있어요');
+    const st = await this.effects.mcpStatus?.(toolId);
+    if (!st || st === 'unknown') return; // 못 읽으면 지금 표시를 그대로 둔다
+    const rest = this.state.needsAuth.filter(t => t !== toolId);
+    this.set({ needsAuth: st === 'needsAuth' ? [...rest, toolId] : rest }, false);
+  }
   async requestDelete(toolId: string) {
     const tool = this.tool(toolId);
     if (!this.state.installed.includes(toolId)) throw new Error('설치된 도구가 아니에요');
@@ -453,7 +469,7 @@ export class OfficeCore implements OfficeApi {
       await this.commit(() => {
         const s = this.state;
         return {
-          installed: s.installed.filter(t => t !== toolId), disconnected: s.disconnected.filter(t => t !== toolId),
+          installed: s.installed.filter(t => t !== toolId), disconnected: s.disconnected.filter(t => t !== toolId), needsAuth: s.needsAuth.filter(t => t !== toolId),
           placements: s.placements.filter(p => p.toolId !== toolId), tools: tool.custom ? s.tools.filter(t => t.id !== toolId) : s.tools,
           staff: s.staff.map(e => ({ ...e, tools: e.tools.filter(t => t !== toolId) })),
         };
@@ -461,7 +477,7 @@ export class OfficeCore implements OfficeApi {
         await this.effects.run(argv);
         if (rules.length) await this.effects.setDeny([], rules); // 끊어 둔 규칙도 뺀다
       });
-    }, '프로그램을 컴퓨터에서 지워요');
+    }, tool.install.via === 'mcp' ? 'Claude Code에서 MCP 등록을 지워요' : '프로그램을 컴퓨터에서 지워요');
   }
   async requestAddEmployee(input: { role: Employee['role']; name: string; tool: string; model: string; room: RoomId }) {
     const name = input.name.trim();

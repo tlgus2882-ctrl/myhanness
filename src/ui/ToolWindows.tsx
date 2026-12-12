@@ -27,6 +27,15 @@ function PendingView({ p }: { p: Pending }) {
   return <><pre style={preStyle}>{p.preview.join('\n')}</pre>{p.warn && <p className="note">{p.warn}</p>}</>;
 }
 
+/** confirm 결재는 체크 전엔 실행이 잠긴다. approvalId로 key를 걸어 다시 요청하면 체크도 처음부터다 */
+function PendingConfirm({ p, ...rest }: { p: Pending; label: string; run: () => Promise<void>; onClose: () => void; retry: () => Promise<void> }) {
+  const [checked, setChecked] = useState(false);
+  return <>
+    {p.confirm && <label><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} /> 명령을 직접 확인했어요</label>}
+    <Confirm {...rest} disabled={!!p.confirm && !checked} />
+  </>;
+}
+
 /** 요청(request)을 열 때 한 번 보내고, 미리보기를 보여 준 뒤 확인하면 approve 한다. */
 export function RequestWindow({ api, title, request, label, onClose }: { api: OfficeApi; title: string; request: () => Promise<Pending>; label: string; onClose: () => void }) {
   const [p, setP] = useState<Pending | null>(null);
@@ -37,7 +46,7 @@ export function RequestWindow({ api, title, request, label, onClose }: { api: Of
     <Window title={title} onClose={onClose}>
       {p && <PendingView p={p} />}
       {err && <p role="alert" className="note">{err}</p>}
-      {p ? <Confirm key={p.approvalId} label={label} run={() => api.approve(p.approvalId)} onClose={onClose} retry={async () => setP(await req.current())} />
+      {p ? <PendingConfirm key={p.approvalId} p={p} label={label} run={() => api.approve(p.approvalId)} onClose={onClose} retry={async () => setP(await req.current())} />
         : <div className="actions"><button onClick={onClose}>{err ? '닫기' : '취소'}</button></div>}
     </Window>
   );
@@ -63,14 +72,22 @@ export function FurnitureWindow({ api, state, placementId, open, onClose }: Ctx 
   const [busy, setBusy] = useState(false);
   const [bin, setBin] = useState('');
   const [binErr, setBinErr] = useState('');
+  const [rechecking, setRechecking] = useState(false);
+  const [recheckErr, setRecheckErr] = useState(false);
   if (!pl) return null;
   const tool = state.tools.find(t => t.id === pl.toolId);
   const on = toolState(pl.toolId, state.installed, state.disconnected) === 'connected';
+  const auth = state.needsAuth.includes(pl.toolId);
   const name = nameOf(state, pl.toolId), room = state.rooms.find(r => r.id === pl.room)?.name ?? pl.room;
   const go = (action: 'disconnect' | 'reconnect' | 'delete') => open({ kind: 'toolState', toolId: pl.toolId, action });
   return (
     <Window title={`🪑 ${name} · ${room}`} onClose={onClose}>
-      <p>지금: {on ? '연결됨' : '연결 안 됨'}</p>
+      <p>지금: {on && auth ? '인증 필요' : on ? '연결됨' : '연결 안 됨'}</p>
+      {on && auth && <>
+        <p className="note">Claude Code에서 /mcp를 열어 로그인하세요</p>
+        <button disabled={rechecking} onClick={() => { setRechecking(true); setRecheckErr(false); api.recheckTool(pl.toolId).catch(() => setRecheckErr(true)).finally(() => setRechecking(false)); }}>다시 확인</button>
+        {recheckErr && <p role="alert" className="note">상태를 확인하지 못했어요</p>}
+      </>}
       <div role="log" aria-label="기록">
         {level < 2 ? <p>표시 단계 2 이상에서 보여요</p> : lines.length ? lines.map((l, i) => <div key={i}>{l}</div>) : <p>아직 기록이 없어요</p>}
       </div>
@@ -81,10 +98,13 @@ export function FurnitureWindow({ api, state, placementId, open, onClose }: Ctx 
         {binErr && <p role="alert" className="note">{binErr}</p>}
       </>}
       <div className="actions">
-        <button disabled={busy} onClick={async () => { setBusy(true); try { await api.unplace(pl.id); onClose(); } catch { setBusy(false); } }}>이 자리에서 치우기</button>
-        <button onClick={() => go(on ? 'disconnect' : 'reconnect')}>{on ? '연결 끊기…' : '다시 연결…'}</button>
-        <button onClick={() => go('delete')}>삭제…</button>
+        <button aria-describedby="fx-unplace" disabled={busy} onClick={async () => { setBusy(true); try { await api.unplace(pl.id); onClose(); } catch { setBusy(false); } }}>이 자리에서 치우기</button>
+        <button aria-describedby="fx-toggle" onClick={() => go(on ? 'disconnect' : 'reconnect')}>{on ? '연결 끊기…' : '다시 연결…'}</button>
+        <button aria-describedby="fx-delete" onClick={() => go('delete')}>삭제…</button>
       </div>
+      <p id="fx-unplace" className="note">가구만 치워요. 도구는 그대로예요</p>
+      <p id="fx-toggle" className="note">{on ? '직원들이 못 쓰게 막아요. 프로그램은 남아요' : '직원들이 다시 쓸 수 있게 차단 규칙을 빼요'}</p>
+      <p id="fx-delete" className="note">{tool?.install.via === 'mcp' ? 'Claude Code에서 MCP 등록을 지워요' : '프로그램을 지워요'}</p>
     </Window>
   );
 }
