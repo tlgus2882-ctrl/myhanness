@@ -182,7 +182,8 @@ tests/
 | P1 묶음 (#12 입력 검사, #14 접근성·키보드, #15 설계 누락, PR #33) | 완료, beta1에 머지 → main 릴리스(PR #34) |
 | 1차 MVP 최종 리뷰 = 페르소나 테스트 (첫 사용자·하네스 숙련자·보안 중시, 통과선 충족) | 완료. P0 [#35](https://github.com/tlgus2882-ctrl/myhanness/issues/35)·[#36](https://github.com/tlgus2882-ctrl/myhanness/issues/36)·[#37](https://github.com/tlgus2882-ctrl/myhanness/issues/37)과 묶음 [#38](https://github.com/tlgus2882-ctrl/myhanness/issues/38)·[#39](https://github.com/tlgus2882-ctrl/myhanness/issues/39)·[#40](https://github.com/tlgus2882-ctrl/myhanness/issues/40)이 나왔어요 |
 | P0 묶음 (`fix/p0-persona`) | 완료, beta1에 머지(PR #42) → main 릴리스(PR #43) |
-| #41 실행 프로그램 승인 (`fix/runtime-trust`) | 팀 파일에서 온 다른 AI 프로그램은 이 컴퓨터에서 한 번 승인해야 실행돼요. 승인 기록은 프로젝트 밖 `~/.harness-office/trust.json`에 둬요 |
+| #41 실행 프로그램 승인 (`fix/runtime-trust`) | 완료, beta1에 머지(PR #45) → main 릴리스(PR #46). 팀 파일에서 온 다른 AI 프로그램은 이 컴퓨터에서 한 번 승인해야 실행돼요. 승인 기록은 프로젝트 밖 `~/.harness-office/trust.json`에 둬요 |
+| #44 Gemini 저장소 설정 승인 (`fix/gemini-trust`) | Gemini로 띄우는 직원은 저장소의 `.gemini/`·`.env` 내용을 이 컴퓨터에서 승인해야 일해요. 내용이 바뀌면 다시 물어요 |
 
 ## 다음에 할 일
 
