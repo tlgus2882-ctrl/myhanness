@@ -11,7 +11,7 @@ export const STEPS: { name: string; text: string; target: string }[] = [
   { name: '재화', target: '.meter', text: '⚡5시간·🗓주간 사용 한도와 🧠컨텍스트가 얼마나 남았는지예요. 70%를 넘게 쓰면 노랑, 80%면 빨강이 돼요.' },
   { name: '진행 단계', target: '.stages', text: '지금 일이 어느 단계인지 보여줘요. 파란 칸이 현재 단계이고, 알 수 있을 때만 진행률(%)도 같이 나와요.' },
   { name: '코디네이터와 대화', target: 'input[aria-label="코디네이터에게 말하기"]', text: '아래 입력창에 하고 싶은 일을 적으면 코디네이터가 직원들에게 나눠 줘요.' },
-  { name: '확대·축소', target: '[aria-label="확대 비율"]', text: '위쪽 ＋/−로 사무실을 확대·축소해요. 스페이스바를 누르면 50%로 전체가 보이고, 방을 두 번 누르면 방 크기 창이 열려요.' },
+  { name: '확대·축소', target: '[aria-label="확대 비율"]', text: '위쪽 ＋/−로 사무실을 확대·축소해요. 빈 곳에서 스페이스바를 누르면 50%로 전체가 보이고, 방을 두 번 누르면 방 크기 창이 열려요.' },
 ];
 export type GuideState = null | 'menu' | { tour: true; i: number } | { tour: false; i: number };
 
@@ -38,10 +38,16 @@ export function GuideStep({ i, tour, onNext, onDone }: { i: number; tour: boolea
   useEffect(() => { primary.current?.focus(); }, []);
   useEscape(onDone, 3);
   const last = i === STEPS.length - 1;
+  const trap = (e: React.KeyboardEvent<HTMLElement>) => { // Tab이 창 밖으로 새지 않게 첫·끝 버튼에서 되돌린다
+    if (e.key !== 'Tab') return;
+    const b = e.currentTarget.querySelectorAll('button'), [first, end] = [b[0], b[b.length - 1]];
+    const out = e.shiftKey ? e.target === first : e.target === end;
+    if (out) { e.preventDefault(); (e.shiftKey ? end : first).focus(); }
+  };
   return (
     <>
       {rect && <div className="guide-spot" style={{ left: rect.left - 4, top: rect.top - 4, width: rect.width + 8, height: rect.height + 8 }} />}
-      <div className="guide-box" role="dialog" aria-label={tour ? `가이드 ${i + 1}/${STEPS.length} · ${s.name}` : `가이드 · ${s.name}`}>
+      <div className="guide-box" role="dialog" onKeyDown={trap} aria-label={tour ? `가이드 ${i + 1}/${STEPS.length} · ${s.name}` : `가이드 · ${s.name}`}>
         <b>{tour ? `${i + 1}/${STEPS.length} · ` : ''}{s.name}</b>
         <p>{s.text}</p>
         <div className="guide-btns">

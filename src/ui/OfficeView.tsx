@@ -12,6 +12,7 @@ interface Props {
 }
 type P = [number, number];
 const clampZoom = (z: number) => Math.min(2, Math.max(0.5, z));
+const pressable = (t: EventTarget | null) => t instanceof Element && t.matches('button, a[href], select, summary, [role=button], input[type=checkbox], input[type=radio]');
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, setSelectedRoom, open }: Props) {
@@ -22,15 +23,18 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
   const zoomRef = useRef(zoom); zoomRef.current = zoom;
 
   useEffect(() => { // 스페이스바: 50%로 사무실 전체를 가운데에
+    let viaTab = false; // 마지막 입력이 Tab 키면 키보드 사용자: 스페이스바는 포커스된 조작 요소를 누른다
     const h = (e: KeyboardEvent) => {
-      if (e.key !== ' ' || typing(e.target) || (e.target instanceof Element && e.target.closest('[role=dialog],[role=menu]'))) return;
+      if (e.key === 'Tab') viaTab = true;
+      if (e.key !== ' ' || typing(e.target) || (viaTab && pressable(e.target)) || (e.target instanceof Element && e.target.closest('[role=dialog],[role=menu]'))) return;
       e.preventDefault(); // 포커스된 버튼이 같이 눌리지 않게
       const r = box.current?.getBoundingClientRect();
       setZoom(0.5);
       setPan([((r?.width ?? 0) - lay.width * CELL * 0.5) / 2, ((r?.height ?? 0) - lay.height * CELL * 0.5) / 2]);
     };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
+    const ptr = () => { viaTab = false; };
+    window.addEventListener('keydown', h); window.addEventListener('pointerdown', ptr, true);
+    return () => { window.removeEventListener('keydown', h); window.removeEventListener('pointerdown', ptr, true); };
   }, [lay, setZoom]);
 
   const floorDown = (e: React.PointerEvent) => { // 빈 바닥 끌기 = 이동, 그냥 누르기 = 선택 해제
