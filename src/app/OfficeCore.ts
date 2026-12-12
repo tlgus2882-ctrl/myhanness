@@ -37,7 +37,7 @@ export function initialState(opts: { setupDone?: boolean; teamSize?: TeamSize; u
     teamSize: done ? size : null, rooms: structuredClone(DEFAULT_ROOMS),
     staff: [], tools: structuredClone(ALLOWLIST), installed, disconnected: [], needsAuth: [],
     placements: installed.map(id => ({ id: `place-${id}`, toolId: id, room: ALLOWLIST.find(t => t.id === id)!.home })),
-    runtimes: structuredClone(DEFAULT_RUNTIMES), decisions: done ? [] : [setupDecision(0)], setupStep: done ? null : 0,
+    runtimes: structuredClone(DEFAULT_RUNTIMES), trustedRuntimes: [], decisions: done ? [] : [setupDecision(0)], setupStep: done ? null : 0,
     stage: STAGES[0], stages: STAGES, progress: done ? 0 : null,
     usage: opts.usageUnknown ? { fiveHour: null, weekly: null, context: null } : { fiveHour: 38, weekly: 19, context: 22 },
     displayLevel: 2, availableLevels: [1, 2, 3], log: [],
@@ -520,7 +520,8 @@ export class OfficeCore implements OfficeApi {
     if ('error' in rt) throw new Error(rt.error);
     return this.pending('도구', `${rt.name} 프로그램 추가`, previewAddRuntime(rt), async () => {
       if (this.state.runtimes.some(r => r.name === rt.name)) throw new Error('이미 있는 이름이에요');
-      await this.commit(() => ({ runtimes: [...this.state.runtimes, rt] }));
+      const t = { name: rt.name, argv: rt.argv };
+      await this.commit(() => ({ runtimes: [...this.state.runtimes, rt], trustedRuntimes: [...this.state.trustedRuntimes, t] }), async () => { await this.effects.trustRuntime?.(t); });
     });
   }
   async requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>) {
