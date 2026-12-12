@@ -12,6 +12,7 @@ import { DEFAULT_RUNTIMES, isTrusted, validateRuntime } from '../domain/runtimes
 import { SETUP, setupDecision, teamSizeFromText } from '../domain/setup';
 import { assignRole, canMove, createStaff, removable, suggestRoom, type Employee, type TeamSize } from '../domain/team';
 import { denyRules, parseInstall, toolState, uninstallArgv, type ToolEntry } from '../domain/tools';
+import { geminiPreview } from '../domain/geminiConfig';
 import { STATUSLINE_PREVIEW } from '../domain/statusLine';
 import { isBinName } from '../domain/settingsLocal';
 import type { TeamFileV1 } from '../domain/teamFile';
@@ -37,7 +38,7 @@ export function initialState(opts: { setupDone?: boolean; teamSize?: TeamSize; u
     teamSize: done ? size : null, rooms: structuredClone(DEFAULT_ROOMS),
     staff: [], tools: structuredClone(ALLOWLIST), installed, disconnected: [], needsAuth: [],
     placements: installed.map(id => ({ id: `place-${id}`, toolId: id, room: ALLOWLIST.find(t => t.id === id)!.home })),
-    runtimes: structuredClone(DEFAULT_RUNTIMES), trustedRuntimes: [], decisions: done ? [] : [setupDecision(0)], setupStep: done ? null : 0,
+    runtimes: structuredClone(DEFAULT_RUNTIMES), trustedRuntimes: [], trustedGemini: null, decisions: done ? [] : [setupDecision(0)], setupStep: done ? null : 0,
     stage: STAGES[0], stages: STAGES, progress: done ? 0 : null,
     usage: opts.usageUnknown ? { fiveHour: null, weekly: null, context: null } : { fiveHour: 38, weekly: 19, context: 22 },
     displayLevel: 2, availableLevels: [1, 2, 3], log: [],
@@ -250,6 +251,21 @@ export class OfficeCore implements OfficeApi {
         this.set({ decisions: [...this.state.decisions, d] }, false);
       }
       return `${e.name}: 이 컴퓨터에서 아직 승인하지 않은 프로그램(${runtime.name})이에요. 사무실 화면의 결재함에서 승인해 주세요.`;
+    }
+    if (workKind(runtime) === 'gemini') {
+      const scan = this.effects.inspectGemini?.() ?? { kind: 'none' as const };
+      if (scan.kind === 'blocked') return `${e.name}: ${scan.reason}`;
+      if (scan.kind === 'found' && scan.fingerprint !== this.state.trustedGemini) {
+        if (!this.state.decisions.some(d => d.status === 'open' && d.geminiTrust)) {
+          const d = createDecision({
+            id: `gemini-trust-${crypto.randomUUID()}`, source: 'app', risky: true, geminiTrust: true,
+            question: '이 저장소의 Gemini 설정을 이 컴퓨터에서 쓰려면 승인이 필요해요',
+            cards: [{ id: 'open', label: '승인 창 열기' }, { id: 'later', label: '나중에' }],
+          });
+          this.set({ decisions: [...this.state.decisions, d] }, false);
+        }
+        return `${e.name}: 이 저장소의 Gemini 설정을 아직 승인하지 않았어요. 사무실 화면의 결재함에서 승인해 주세요.`;
+      }
     }
     if (e.working || this.jobs.has(e.id)) return `${e.name}: 지금 일하는 중이에요.`;
     const hhmm = () => new Date().toTimeString().slice(0, 5);
@@ -550,6 +566,21 @@ export class OfficeCore implements OfficeApi {
       }), async () => { await this.effects.trustRuntime?.(t); });
     }, '팀 파일에 적힌 프로그램이에요. 승인하면 직원에게 일을 맡길 때 이 명령이 실행돼요. 명령을 꼭 확인하세요'
       + (runsProjectContent(workArgv(rt, '프로그램 기본값', '<할 일 내용>', '<프로젝트 폴더>')) ? ' 이 명령은 프로젝트 안의 파일이나 맡기는 내용을 코드로 실행할 수 있어요. 파일이 바뀌어도 다시 묻지 않아요' : ''), true);
+  }
+  async requestTrustGemini() {
+    const scan = this.effects.inspectGemini?.() ?? { kind: 'none' as const };
+    if (scan.kind === 'none') throw new Error('승인할 Gemini 설정이 없어요');
+    if (scan.kind === 'blocked') throw new Error(scan.reason);
+    if (scan.fingerprint === this.state.trustedGemini) throw new Error('이미 승인한 설정이에요');
+    const fp = scan.fingerprint; // 미리보기로 보여 준 내용만 승인한다
+    return this.pending('도구', 'Gemini 설정 승인', geminiPreview(scan.files), async () => {
+      const cur = this.effects.inspectGemini?.();
+      if (cur?.kind !== 'found' || cur.fingerprint !== fp) throw new Error('설정이 바뀌었어요. 승인 창을 다시 열어 주세요');
+      await this.commit(() => ({
+        trustedGemini: fp,
+        decisions: this.state.decisions.filter(d => !(d.status === 'open' && d.geminiTrust)),
+      }), async () => { await this.effects.trustGemini?.(fp); });
+    }, '이 저장소에 들어 있는 Gemini 설정이에요. 승인하면 Gemini 직원이 일할 때 이 명령들이 실행될 수 있어요. 내용을 꼭 확인하세요', true);
   }
   async requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>) {
     const { rooms, staff } = this.state;

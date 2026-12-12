@@ -28,7 +28,7 @@ export function InboxWindow({ api, state, onClose, open }: Props) {
           {d.movedToChat && <p className="note">채팅에서 답하는 중이에요. 여기서 답하면 받은 편지함으로 보내요.</p>}
           {d.cards.map(c => (
             <button key={c.id} className="card" disabled={busy}
-              onClick={() => run(() => api.answer(d.id, c.id), () => { if (d.toolRequest && c.label === '직접 추가 창 열기') open({ kind: 'customTool', request: d.toolRequest }); if (d.runtimeTrust && c.label === '승인 창 열기') open({ kind: 'trustRuntime', name: d.runtimeTrust }); })}>
+              onClick={() => run(() => api.answer(d.id, c.id), () => { if (d.toolRequest && c.label === '직접 추가 창 열기') open({ kind: 'customTool', request: d.toolRequest }); if (d.runtimeTrust && c.label === '승인 창 열기') open({ kind: 'trustRuntime', name: d.runtimeTrust }); if (d.geminiTrust && c.label === '승인 창 열기') open({ kind: 'trustGemini' }); })}>
               <b>{c.label}</b>{c.recommended && !d.risky && <span className="badge"> 추천</span>}
               {c.detail && <span className="detail">{c.detail}</span>}
             </button>
