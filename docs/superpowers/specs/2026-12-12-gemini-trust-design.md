@@ -27,7 +27,7 @@ Codex는 확인 결과 사용자가 Codex에서 그 프로젝트를 신뢰했을
    - `confirm: true`(체크를 해야 실행).
    - 승인 때 지문을 미리보기 때 값과 다시 비교한다. 다르면 `설정이 바뀌었어요. 승인 창을 다시 열어 주세요`로 실패한다. 살펴볼 것이 없으면 `승인할 Gemini 설정이 없어요`.
 7. **승인 창 경고 넓히기**(#41 후속, `runsProjectContent`): 지금 잡는 `./x`, `../x`, 상대 경로 argv[0], 인터프리터 + `-c`/`-e`/`--eval`에 더해 다음도 프로젝트 안의 파일을 실행하는 것으로 본다.
-   - 인터프리터(`node`, `bash`, `sh`, `zsh`, `python`, `python3`, `ruby`, `perl`, `deno`, `bun`) 뒤에 옵션이 아닌 인자(스크립트 경로)가 오거나 `-m`이 오는 경우.
+   - 인터프리터(`node`, `bash`, `sh`, `zsh`, `fish`, `python`, `python3`, `ruby`, `perl`, `deno`, `bun`) 뒤에 스크립트 경로로 보이는 인자(`/`가 들어 있거나 `.js`·`.mjs`·`.cjs`·`.ts`·`.sh`·`.py`·`.rb`·`.pl`로 끝남)가 오거나 `-m`이 오는 경우. (플랜 단계 판단: 커밋된 테스트가 `bash x`를 false로 고정해 두어서, 경로 모양이 아닌 맨 이름은 잡지 않는다.)
    - `npm`·`pnpm`·`yarn`의 `run`/`exec`/`test`/`start`, `npx`·`pnpx`, `make`.
 8. README "다음에 할 일"에서 #44를 지우고 진행 상황 표에 한 줄 더한다.
 
