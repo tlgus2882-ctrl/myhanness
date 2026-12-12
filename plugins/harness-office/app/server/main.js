@@ -1,5 +1,5 @@
-import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { existsSync } from "node:fs";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appendFile, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
@@ -899,6 +899,51 @@ function mcpStatusOf(stdout) {
 	const line = /^\s*Status:(.*)$/m.exec(stdout)?.[1] ?? "";
 	return /Needs authentication/i.test(line) ? "needsAuth" : /\bConnected\b/i.test(line) ? "connected" : "unknown";
 }
+// src/domain/geminiConfig.ts
+var CMD_KEYS = /* @__PURE__ */ new Set([
+	"command",
+	"discoveryCommand",
+	"callCommand"
+]);
+var base = (p) => p.split("/").pop() ?? p;
+/** 승인 창에 보여 줄 줄. .env 값은 어디에도 싣지 않는다. */
+function geminiPreview(files) {
+	const out = [];
+	for (const { path, text } of files) {
+		if (base(path) === ".env") {
+			const keys = text.split("\n").map((l) => /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(l)?.[1]).filter((k) => !!k);
+			out.push(`${path}: ${keys.length ? `키 ${keys.join(", ")}` : "키 없음"}`);
+			continue;
+		}
+		if (!path.endsWith(".json")) {
+			out.push(`${path}: 다른 파일`);
+			continue;
+		}
+		let j;
+		try {
+			j = JSON.parse(text);
+		} catch {}
+		if (!j || typeof j !== "object" || Array.isArray(j)) {
+			out.push(`${path}: 읽을 수 없는 설정 파일이에요`, ...text.split("\n").slice(0, 20).map((l) => `  ${l}`));
+			continue;
+		}
+		const cmds = [], urls = [];
+		const walk = (v, p) => {
+			if (!v || typeof v !== "object") return;
+			for (const [k, x] of Object.entries(v)) {
+				const q = [...p, k], dot = q.join(".");
+				if (typeof x === "string" && CMD_KEYS.has(k)) {
+					const args = k === "command" && Array.isArray(v.args) ? v.args.map(String) : [];
+					cmds.push(`${path} ${dot}: ${[x, ...args].join(" ")}`);
+				} else if (typeof x === "string" && p[0] === "mcpServers" && p.length === 2 && (k === "url" || k === "httpUrl")) urls.push(`${path} ${dot}: ${x}`);
+				else walk(x, q);
+			}
+		};
+		walk(j, []);
+		out.push(...cmds, ...urls, `${path} 설정 키: ${Object.keys(j).join(", ")}`);
+	}
+	return out;
+}
 // src/domain/settingsLocal.ts
 var isBinName = (s) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(s);
 var BAD = "settings.local.json을 읽을 수 없어 고치지 않았어요";
@@ -1077,7 +1122,22 @@ var RUNNERS = /* @__PURE__ */ new Set([
 	"bun"
 ]);
 /** 명령이 프로젝트 안의 파일이나 맡긴 내용을 코드로 실행할 수 있는 모양이면 true */
-var runsProjectContent = (argv) => argv.slice(1).some((a) => a.startsWith("./") || a.startsWith("../")) || !!argv[0]?.includes("/") && !argv[0].startsWith("/") || RUNNERS.has(last(argv[0] ?? "")) && argv.slice(1).some((a) => a === "-c" || a === "-e" || a === "--eval");
+var runsProjectContent = (argv) => argv.slice(1).some((a) => a.startsWith("./") || a.startsWith("../")) || !!argv[0]?.includes("/") && !argv[0].startsWith("/") || RUNNERS.has(last(argv[0] ?? "")) && argv.slice(1).some((a) => a === "-c" || a === "-e" || a === "--eval" || a === "-m" || a.includes("/") || /\.(js|mjs|cjs|ts|sh|py|rb|pl)$/.test(a)) || [
+	"npx",
+	"pnpx",
+	"make"
+].includes(last(argv[0] ?? "")) || [
+	"npm",
+	"pnpm",
+	"yarn"
+].includes(last(argv[0] ?? "")) && [
+	"run",
+	"exec",
+	"test",
+	"start",
+	"x",
+	"dlx"
+].includes(argv[1] ?? "");
 // src/app/OfficeCore.ts
 var STAGES = [
 	"ADR",
@@ -1115,6 +1175,7 @@ function initialState(opts = {}) {
 		})),
 		runtimes: structuredClone(DEFAULT_RUNTIMES),
 		trustedRuntimes: [],
+		trustedGemini: null,
 		decisions: done ? [] : [setupDecision(0)],
 		setupStep: done ? null : 0,
 		stage: STAGES[0],
@@ -1450,6 +1511,30 @@ var OfficeCore = class {
 				this.set({ decisions: [...this.state.decisions, d] }, false);
 			}
 			return `${e.name}: 이 컴퓨터에서 아직 승인하지 않은 프로그램(${runtime.name})이에요. 사무실 화면의 결재함에서 승인해 주세요.`;
+		}
+		if (workKind(runtime) === "gemini") {
+			const scan = this.effects.inspectGemini?.() ?? { kind: "none" };
+			if (scan.kind === "blocked") return `${e.name}: ${scan.reason}`;
+			if (scan.kind === "found" && scan.fingerprint !== this.state.trustedGemini) {
+				if (!this.state.decisions.some((d) => d.status === "open" && d.geminiTrust)) {
+					const d = createDecision({
+						id: `gemini-trust-${crypto.randomUUID()}`,
+						source: "app",
+						risky: true,
+						geminiTrust: true,
+						question: "이 저장소의 Gemini 설정을 이 컴퓨터에서 쓰려면 승인이 필요해요",
+						cards: [{
+							id: "open",
+							label: "승인 창 열기"
+						}, {
+							id: "later",
+							label: "나중에"
+						}]
+					});
+					this.set({ decisions: [...this.state.decisions, d] }, false);
+				}
+				return `${e.name}: 이 저장소의 Gemini 설정을 아직 승인하지 않았어요. 사무실 화면의 결재함에서 승인해 주세요.`;
+			}
 		}
 		if (e.working || this.jobs.has(e.id)) return `${e.name}: 지금 일하는 중이에요.`;
 		const hhmm = () => (/* @__PURE__ */ new Date()).toTimeString().slice(0, 5);
@@ -1874,6 +1959,23 @@ var OfficeCore = class {
 			});
 		}, "팀 파일에 적힌 프로그램이에요. 승인하면 직원에게 일을 맡길 때 이 명령이 실행돼요. 명령을 꼭 확인하세요" + (runsProjectContent(workArgv(rt, "프로그램 기본값", "<할 일 내용>", "<프로젝트 폴더>")) ? " 이 명령은 프로젝트 안의 파일이나 맡기는 내용을 코드로 실행할 수 있어요. 파일이 바뀌어도 다시 묻지 않아요" : ""), true);
 	}
+	async requestTrustGemini() {
+		const scan = this.effects.inspectGemini?.() ?? { kind: "none" };
+		if (scan.kind === "none") throw new Error("승인할 Gemini 설정이 없어요");
+		if (scan.kind === "blocked") throw new Error(scan.reason);
+		if (scan.fingerprint === this.state.trustedGemini) throw new Error("이미 승인한 설정이에요");
+		const fp = scan.fingerprint;
+		return this.pending("도구", "Gemini 설정 승인", geminiPreview(scan.files), async () => {
+			const cur = this.effects.inspectGemini?.();
+			if (cur?.kind !== "found" || cur.fingerprint !== fp) throw new Error("설정이 바뀌었어요. 승인 창을 다시 열어 주세요");
+			await this.commit(() => ({
+				trustedGemini: fp,
+				decisions: this.state.decisions.filter((d) => !(d.status === "open" && d.geminiTrust))
+			}), async () => {
+				await this.effects.trustGemini?.(fp);
+			});
+		}, "이 저장소에 들어 있는 Gemini 설정이에요. 승인하면 Gemini 직원이 일할 때 이 명령들이 실행될 수 있어요. 내용을 꼭 확인하세요", true);
+	}
 	async requestRemoveRooms(ids, moves) {
 		const { rooms, staff } = this.state;
 		removeRooms(rooms, ids, Object.fromEntries(staff.filter((e) => e.home && ids.includes(e.home)).map((e) => [e.id, e.home])), moves);
@@ -1970,6 +2072,7 @@ var CALLABLE = /* @__PURE__ */ new Set([
 	"requestRemoveEmployees",
 	"requestAddRuntime",
 	"requestTrustRuntime",
+	"requestTrustGemini",
 	"requestRemoveRooms",
 	"approve",
 	"setDisplayLevel",
@@ -2351,16 +2454,19 @@ var entries = (all, k) => {
 async function readTrusted(root) {
 	return entries((await readAll(trustPath())).all, await key(root));
 }
-async function addTrusted(root, rt) {
+var project = (all, k) => all.projects && typeof all.projects === "object" ? all.projects[k] : void 0;
+async function readGeminiTrust(root) {
+	const f = project((await readAll(trustPath())).all, await key(root))?.gemini?.fingerprint;
+	return typeof f === "string" ? f : null;
+}
+/** 프로젝트 항목 하나를 고쳐 쓴다. edit이 null을 돌려주면 쓰지 않는다. 항목의 다른 키는 지킨다 */
+async function updateProject(root, edit) {
 	const path = trustPath(), [{ all, corrupt }, k] = [await readAll(path), await key(root)];
-	const cur = entries(all, k);
-	if (cur.some((t) => t.name === rt.name && t.argv.join("\0") === rt.argv.join("\0"))) return;
+	const next = edit(project(all, k) ?? {}, all);
+	if (!next) return;
 	const projects = {
 		...all.projects && typeof all.projects === "object" ? all.projects : {},
-		[k]: { runtimes: [...cur, {
-			name: rt.name,
-			argv: rt.argv
-		}] }
+		[k]: next
 	};
 	const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
 	try {
@@ -2377,6 +2483,21 @@ async function addTrusted(root, rt) {
 		throw new Error(`이 컴퓨터에 승인 기록을 쓰지 못했어요(${path}). 폴더 권한을 확인해 주세요`);
 	}
 }
+var addTrusted = (root, rt) => updateProject(root, (cur) => {
+	const list = Array.isArray(cur.runtimes) ? cur.runtimes.filter(isTrust) : [];
+	if (list.some((t) => t.name === rt.name && t.argv.join("\0") === rt.argv.join("\0"))) return null;
+	return {
+		...cur,
+		runtimes: [...list, {
+			name: rt.name,
+			argv: rt.argv
+		}]
+	};
+});
+var setGeminiTrust = (root, fingerprint) => updateProject(root, (cur) => ({
+	...cur,
+	gemini: { fingerprint }
+}));
 // src/server/loadState.ts
 var MCP_TIMEOUT = 1e4;
 var mcpGet = (id, root, runner) => runner.run([
@@ -2485,6 +2606,7 @@ async function loadState(root, runner) {
 	const state = {
 		...base,
 		trustedRuntimes: await readTrusted(root),
+		trustedGemini: await readGeminiTrust(root),
 		tools,
 		installed,
 		needsAuth,
@@ -2596,6 +2718,73 @@ function startWorkProcess(root, job, on) {
 		setTimeout(() => killGroup(pid, "SIGKILL"), 2e3).unref();
 	} };
 }
+// src/server/geminiScan.ts
+var MAX_FILES = 200;
+var MAX_BYTES = 1048576;
+var MAX_DEPTH = 5;
+var TOO_BIG = "이 저장소의 Gemini 설정이 너무 커서 확인할 수 없어요(파일 200개, 파일당 1MB까지).";
+var Stop = class extends Error {};
+/** 저장소의 .env와 .gemini/ 아래를 동기로 읽어 지문과 내용을 돌려준다 */
+function scanGemini(root) {
+	const files = [];
+	const add = (rel) => {
+		if (files.length >= MAX_FILES) throw new Stop(TOO_BIG);
+		try {
+			const abs = join(root, rel);
+			if (statSync(abs).size > MAX_BYTES) throw new Stop(TOO_BIG);
+			files.push({
+				path: rel,
+				bytes: readFileSync(abs)
+			});
+		} catch (e) {
+			throw e instanceof Stop ? e : new Stop(`이 저장소의 Gemini 설정 파일을 읽지 못했어요(${rel}).`);
+		}
+	};
+	const kind = (rel) => {
+		try {
+			const s = statSync(join(root, rel));
+			return s.isDirectory() ? "dir" : s.isFile() ? "file" : null;
+		} catch {
+			return null;
+		}
+	};
+	const walk = (rel, depth) => {
+		if (depth > MAX_DEPTH) throw new Stop(TOO_BIG);
+		let names;
+		try {
+			names = readdirSync(join(root, rel));
+		} catch {
+			throw new Stop(`이 저장소의 Gemini 설정 파일을 읽지 못했어요(${rel}).`);
+		}
+		for (const n of names) {
+			const p = `${rel}/${n}`, k = kind(p);
+			if (k === "dir") walk(p, depth + 1);
+			else if (k === "file") add(p);
+		}
+	};
+	try {
+		if (kind(".env") === "file") add(".env");
+		if (kind(".gemini") === "dir") walk(".gemini", 1);
+	} catch (e) {
+		if (e instanceof Stop) return {
+			kind: "blocked",
+			reason: e.message
+		};
+		throw e;
+	}
+	if (!files.length) return { kind: "none" };
+	files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+	const h = createHash("sha256");
+	for (const f of files) h.update(f.path + "\0").update(f.bytes).update("\0");
+	return {
+		kind: "found",
+		fingerprint: h.digest("hex"),
+		files: files.map((f) => ({
+			path: f.path,
+			text: f.bytes.toString("utf8")
+		}))
+	};
+}
 // src/server/nodeEffects.ts
 var SETTINGS_LOCAL = ".claude/settings.local.json";
 var INBOX = ".claude/harness-office/inbox.txt";
@@ -2672,6 +2861,8 @@ function nodeEffects(root, runner) {
 			await files.write(LOCAL_FILE, json(local));
 		},
 		trustRuntime: (rt) => addTrusted(root, rt),
+		inspectGemini: () => scanGemini(root),
+		trustGemini: (fp) => setGeminiTrust(root, fp),
 		async mcpStatus(id) {
 			const r = await runner.run([
 				"claude",
