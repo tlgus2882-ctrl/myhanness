@@ -82,7 +82,7 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
           );
         })}
         {state.staff.filter(e => e.home && rects[e.home]).map(e => (
-          <Item key={`desk-${e.id}`} className="desk" label={`책상 (${ROLE_KO[e.role]}, ${e.name})`} p={deskP(e, rects[e.home!])} rect={rects[e.home!]} zoom={zoom}
+          <Item key={`desk-${e.id}`} className="desk" label={`책상 (${ROLE_KO[e.role]}${state.staff.some(o => o !== e && o.role === e.role) ? `, ${e.name}` : ''})`} p={deskP(e, rects[e.home!])} rect={rects[e.home!]} zoom={zoom}
             onDrop={(p) => api.setSeat(e.id, rel(rects[e.home!], p))}><span /></Item>
         ))}
         {state.placements.filter(p => rects[p.room]).map(pl => {
