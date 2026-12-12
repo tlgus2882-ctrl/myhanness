@@ -1,5 +1,5 @@
 import { test, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../../src/ui/App';
 import { MockOfficeApi } from '../../src/adapters/mock/MockOfficeApi';
@@ -33,4 +33,17 @@ test('가이드 확대·축소 단계 글에 빈 곳에서 스페이스바가 �
   await userEvent.click(await screen.findByRole('button', { name: /가이드/ }));
   await userEvent.click(screen.getByRole('menuitem', { name: '확대·축소' }));
   expect(screen.getByRole('dialog')).toHaveTextContent('빈 곳에서 스페이스바');
+});
+
+test('Tab 뒤 상태가 한 번 바뀌어도 스페이스바는 여전히 버튼을 누른다', async () => {
+  localStorage.setItem('harness.guide.seen', '1');
+  const api = new MockOfficeApi({ setupDone: true });
+  render(<App api={api} />);
+  await screen.findByRole('region', { name: '대표실' });
+  const zoom = screen.getByLabelText('확대');
+  for (let i = 0; i < 40 && document.activeElement !== zoom; i++) await userEvent.tab();
+  expect(zoom).toHaveFocus();
+  await act(() => api.resizeRoom('ceo', { w: 12 }));
+  await userEvent.keyboard(' ');
+  expect(screen.getByLabelText('확대 비율')).toHaveTextContent('125%');
 });

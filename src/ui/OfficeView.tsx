@@ -21,18 +21,18 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
   const box = useRef<HTMLDivElement>(null);
   const [pan, setPan] = useState<P>([0, 0]);
   const zoomRef = useRef(zoom); zoomRef.current = zoom;
+  const viaTab = useRef(false); // 마지막 입력이 Tab 키면 키보드 사용자: 스페이스바는 포커스된 조작 요소를 누른다(다시 그려져도 유지)
 
   useEffect(() => { // 스페이스바: 50%로 사무실 전체를 가운데에
-    let viaTab = false; // 마지막 입력이 Tab 키면 키보드 사용자: 스페이스바는 포커스된 조작 요소를 누른다
     const h = (e: KeyboardEvent) => {
-      if (e.key === 'Tab') viaTab = true;
-      if (e.key !== ' ' || typing(e.target) || (viaTab && pressable(e.target)) || (e.target instanceof Element && e.target.closest('[role=dialog],[role=menu]'))) return;
+      if (e.key === 'Tab') viaTab.current = true;
+      if (e.key !== ' ' || typing(e.target) || (viaTab.current && pressable(e.target)) || (e.target instanceof Element && e.target.closest('[role=dialog],[role=menu]'))) return;
       e.preventDefault(); // 포커스된 버튼이 같이 눌리지 않게
       const r = box.current?.getBoundingClientRect();
       setZoom(0.5);
       setPan([((r?.width ?? 0) - lay.width * CELL * 0.5) / 2, ((r?.height ?? 0) - lay.height * CELL * 0.5) / 2]);
     };
-    const ptr = () => { viaTab = false; };
+    const ptr = () => { viaTab.current = false; };
     window.addEventListener('keydown', h); window.addEventListener('pointerdown', ptr, true);
     return () => { window.removeEventListener('keydown', h); window.removeEventListener('pointerdown', ptr, true); };
   }, [lay, setZoom]);
