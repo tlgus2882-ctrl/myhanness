@@ -1862,7 +1862,7 @@ var OfficeCore = class {
 			name,
 			argv: [...rt.argv]
 		};
-		return this.pending("도구", `${name} 프로그램 승인`, [t.argv.join(" ")], async () => {
+		return this.pending("도구", `${name} 프로그램 승인`, [t.argv.join(" "), ...workKind(rt) !== "other" ? [`실제로 실행되는 모양: ${workArgv(rt, "프로그램 기본값", "<할 일 내용>", "<프로젝트 폴더>").join(" ")}`] : []], async () => {
 			const cur = this.state.runtimes.find((r) => r.name === name);
 			if (!cur || cur.argv.length !== t.argv.length || cur.argv.some((a, i) => a !== t.argv[i])) throw new Error("프로그램 명령이 바뀌었어요. 승인 창을 다시 열어 주세요");
 			if (isTrusted(cur, this.state.trustedRuntimes)) return;
