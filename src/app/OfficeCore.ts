@@ -175,6 +175,8 @@ export class OfficeCore implements OfficeApi {
     if (!d) return { accepted: false }; // 이미 답해서 치워진 결재
     const { decision, accepted } = run(d);
     if (!accepted) return { accepted };
+    const ans = decision.answer!;
+    this.note('결재', `${d.question} → ${ans.text ?? d.cards.find(c => c.id === ans.cardId)!.label}`, d.source !== 'claude');
     const rest = () => this.state.decisions.filter(x => x.id !== id);
     if (d.source === 'claude') { // 저장하지 않는다(ADR 0011 #7)
       const a = decision.answer!;
@@ -400,7 +402,7 @@ export class OfficeCore implements OfficeApi {
     }
     const tool: ToolEntry = {
       id: p.name, name: p.name, category: 'other', install: { via: p.type, argv: p.argv }, custom: true, pkg: p.pkg,
-      home: suggestRoom('worker', this.state.rooms) ?? 'teamA',
+      home: 'ceo',
     };
     return this.pending('도구', `${p.name} 직접 설치`, [p.argv.join(' ')], () => this.install(tool, tool.home),
       '허용 목록에 없는 도구예요. 명령을 꼭 확인하세요');
