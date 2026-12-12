@@ -47,6 +47,7 @@ export interface OfficeApi {
   requestAddEmployee(input: { role: Role; name: string; tool: string; model: string; room: RoomId }): Promise<Pending>;
   requestRemoveEmployees(ids: string[]): Promise<Pending>;
   requestAddRuntime(input: { name: string; cmd: string; signal: 'json' | 'text'; models: string }): Promise<Pending>;
+  requestTrustGemini(): Promise<Pending>; // 살펴볼 설정이 없거나 막혔거나 이미 승인했으면 reject
   requestTrustRuntime(name: string): Promise<Pending>; // 없는 이름·이미 승인했으면 reject
   requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>): Promise<Pending>;
   approve(approvalId: string): Promise<void>; // 모르는 id·재사용 id는 reject
