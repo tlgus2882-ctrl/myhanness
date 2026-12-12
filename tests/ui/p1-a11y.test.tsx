@@ -28,9 +28,10 @@ test('확대 비율은 status 역할이다', async () => {
 test('같은 역할 직원의 책상 이름이 서로 다르다', async () => {
   render(<App api={new MockOfficeApi({ setupDone: true, teamSize: 'small' })} />);
   await screen.findByRole('region', { name: '대표실' });
-  const desks = screen.getAllByRole('button', { name: /^책상 \(리뷰어, .+\)$/ });
-  expect(desks.length).toBe(2);
-  expect(new Set(desks.map(d => d.getAttribute('aria-label'))).size).toBe(2);
+  expect(screen.getByRole('button', { name: '책상 (리뷰어 1)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '책상 (리뷰어 2)' })).toBeInTheDocument();
+  const names = screen.getAllByRole('button', { name: /^책상 \(/ }).map(d => d.getAttribute('aria-label'));
+  expect(new Set(names).size).toBe(names.length);
 });
 
 test('입력 안내 문구 색은 흰 배경에서 4.5:1 이상이다', () => {
