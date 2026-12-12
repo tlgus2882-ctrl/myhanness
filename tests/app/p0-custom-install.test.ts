@@ -32,3 +32,15 @@ test('허용 목록 도구에는 confirm이 없다', async () => {
   const p = await new OfficeCore(initialState({ setupDone: true }), fx).requestInstall('slack');
   expect(p.confirm).toBeUndefined();
 });
+
+test.each([[['npm', 'i', '-g', 'cowsay ']], [['npm', 'i -g', 'cowsay']]])('띄어쓰기가 낀 argv %j는 모양이 바뀌었다며 거절한다', async argv => {
+  await expect(withCustom(argv).requestInstall('foo')).rejects.toThrow('명령 모양이 바뀌었어요');
+});
+
+test('custom 표시가 없어도 허용 목록 밖 도구는 다시 검사한다', async () => {
+  const s = initialState({ setupDone: true });
+  s.tools.push({ id: 'x', name: 'x', category: 'other', install: { via: 'cli', argv: ['touch', 'x'] }, home: 'ceo' });
+  await expect(new OfficeCore(s, fx).requestInstall('x')).rejects.toThrow(REJECT);
+  s.tools.at(-1)!.install.argv = ['npm', 'i', '-g', 'cowsay'];
+  expect((await new OfficeCore(s, fx).requestInstall('x')).confirm).toBe(true);
+});

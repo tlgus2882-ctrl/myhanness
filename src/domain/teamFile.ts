@@ -43,7 +43,8 @@ export function parseTeamFile(text: string): TeamFileV1 {
   return read(TEAM_FILE, text, {
     teamSize: v => v === null || v === 'small' || v === 'large',
     setupStep: v => v === null || typeof v === 'number',
-    setupAnswers: obj, rooms: arr, staff: arr, placements: arr, runtimes: arr, customTools: arr,
+    setupAnswers: obj, rooms: arr, staff: arr, placements: arr, runtimes: arr,
+    customTools: v => arr(v) && (v as unknown[]).every(t => obj(t) && typeof (t as any).id === 'string' && obj((t as any).install) && strs((t as any).install.argv)),
     displayLevel: v => v === 1 || v === 2 || v === 3,
   }) as unknown as TeamFileV1;
 }

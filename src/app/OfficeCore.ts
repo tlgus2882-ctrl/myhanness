@@ -394,11 +394,11 @@ export class OfficeCore implements OfficeApi {
     this.room(room);
     const check = checkInstall(tool); // 버전 입력이 없으면 context7은 여기서 거부된다
     if (!check.ok) throw new Error(check.reason);
-    const cmd = tool.install.argv.join(' ');
-    if (!tool.custom) return this.pending('도구', `${tool.name} 설치`, [cmd], () => this.install(tool, room));
+    const { argv } = tool.install, cmd = argv.join(' ');
+    if (!tool.custom && ALLOWLIST.some(t => t.id === tool.id)) return this.pending('도구', `${tool.name} 설치`, [cmd], () => this.install(tool, room));
     // 팀 파일에서 읽은 직접 추가 도구는 믿지 않고 설치 때 다시 검사한다
     const p = parseInstall(cmd);
-    const why = !p.ok ? p.reason : p.argv.join(' ') !== cmd ? '명령 모양이 바뀌었어요' : '';
+    const why = !p.ok ? p.reason : p.argv.length !== argv.length || p.argv.some((a, i) => a !== argv[i]) ? '명령 모양이 바뀌었어요' : '';
     if (why) throw new Error(`팀 파일에 적힌 명령이 검사를 통과하지 못했어요: ${why}`);
     return this.pending('도구', `${tool.name} 설치`, [cmd], () => this.install(tool, room),
       '허용 목록에 없는 도구예요(팀 파일에 적힌 명령). 명령을 꼭 확인하세요', true);

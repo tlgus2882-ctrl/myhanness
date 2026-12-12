@@ -23,7 +23,7 @@ export async function loadState(root: string, runner: Runner): Promise<{ state: 
   const team = teamText === null || legacy ? null : parseTeamFile(teamText); // 깨졌으면 그대로 reject
   const local = localText === null ? null : parseLocalFile(localText);
   const base = initialState(team ? { setupDone: true } : legacy ? { setupDone: true, teamSize: legacy } : {});
-  const tools = [...ALLOWLIST.map(t => structuredClone(t)), ...(team?.customTools ?? [])];
+  const tools = [...ALLOWLIST.map(t => structuredClone(t)), ...(team?.customTools ?? []).map(t => ({ ...t, custom: true as const }))];
   const installed = local?.installed ?? await installedOn(tools, root, runner);
   const state: OfficeState = {
     ...base, tools, installed, disconnected: local?.disconnected ?? [], usage: { fiveHour: null, weekly: null, context: null },
