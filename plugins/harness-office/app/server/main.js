@@ -906,23 +906,52 @@ var CMD_KEYS = /* @__PURE__ */ new Set([
 	"callCommand"
 ]);
 var base = (p) => p.split("/").pop() ?? p;
+var head = (text, n = 50) => {
+	const ls = text.split("\n");
+	return [...ls.slice(0, n).map((l) => `  ${l}`), ...ls.length > n ? [`  …외 ${ls.length - n}줄 더 있어요`] : []];
+};
+/** JSONC → JSON: 문자열 밖의 주석과 닫기 직전 쉼표를 없앤다 */
+function stripJsonc(t) {
+	let o = "";
+	for (let i = 0; i < t.length; i++) {
+		const c = t[i];
+		if (c === "\"") {
+			let j = i + 1;
+			while (j < t.length && t[j] !== "\"") j += t[j] === "\\" ? 2 : 1;
+			o += t.slice(i, j + 1);
+			i = j;
+		} else if (c === "/" && t[i + 1] === "/") {
+			while (i < t.length && t[i] !== "\n") i++;
+			o += "\n";
+		} else if (c === "/" && t[i + 1] === "*") {
+			const e = t.indexOf("*/", i + 2);
+			i = e < 0 ? t.length : e + 1;
+			o += " ";
+		} else o += c;
+	}
+	return o.replace(/,(\s*[}\]])/g, "$1");
+}
 /** 승인 창에 보여 줄 줄. .env 값은 어디에도 싣지 않는다. */
 function geminiPreview(files) {
 	const out = [];
 	for (const { path, text } of files) {
-		if (base(path) === ".env") {
-			const keys = text.split("\n").map((l) => /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(l)?.[1]).filter((k) => !!k);
+		if (base(path).toLowerCase() === ".env") {
+			const keys = text.split("\n").map((l) => /^\s*(?:export\s+)?([\w.-]+)\s*(?:=|:\s)/.exec(l)?.[1]).filter((k) => !!k);
 			out.push(`${path}: ${keys.length ? `키 ${keys.join(", ")}` : "키 없음"}`);
 			continue;
 		}
-		if (!path.endsWith(".json")) {
-			out.push(`${path}: 다른 파일`);
+		if (!path.toLowerCase().endsWith(".json")) {
+			out.push(`${path}: 다른 파일`, .../\.md$/i.test(path) ? [] : head(text));
 			continue;
 		}
 		let j;
 		try {
 			j = JSON.parse(text);
-		} catch {}
+		} catch {
+			try {
+				j = JSON.parse(stripJsonc(text));
+			} catch {}
+		}
 		if (!j || typeof j !== "object" || Array.isArray(j)) {
 			out.push(`${path}: 읽을 수 없는 설정 파일이에요`, ...text.split("\n").slice(0, 20).map((l) => `  ${l}`));
 			continue;
@@ -2722,19 +2751,23 @@ function startWorkProcess(root, job, on) {
 var MAX_FILES = 200;
 var MAX_BYTES = 1048576;
 var MAX_DEPTH = 5;
+var MAX_TOTAL = 5242880;
 var TOO_BIG = "이 저장소의 Gemini 설정이 너무 커서 확인할 수 없어요(파일 200개, 파일당 1MB까지).";
 var Stop = class extends Error {};
 /** 저장소의 .env와 .gemini/ 아래를 동기로 읽어 지문과 내용을 돌려준다 */
 function scanGemini(root) {
 	const files = [];
+	let total = 0;
 	const add = (rel) => {
 		if (files.length >= MAX_FILES) throw new Stop(TOO_BIG);
 		try {
 			const abs = join(root, rel);
 			if (statSync(abs).size > MAX_BYTES) throw new Stop(TOO_BIG);
+			const bytes = readFileSync(abs);
+			if ((total += bytes.length) > MAX_TOTAL) throw new Stop(TOO_BIG);
 			files.push({
 				path: rel,
-				bytes: readFileSync(abs)
+				bytes
 			});
 		} catch (e) {
 			throw e instanceof Stop ? e : new Stop(`이 저장소의 Gemini 설정 파일을 읽지 못했어요(${rel}).`);
@@ -2775,7 +2808,7 @@ function scanGemini(root) {
 	if (!files.length) return { kind: "none" };
 	files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 	const h = createHash("sha256");
-	for (const f of files) h.update(f.path + "\0").update(f.bytes).update("\0");
+	for (const f of files) h.update(`${f.path}\0${f.bytes.length}\0`).update(f.bytes);
 	return {
 		kind: "found",
 		fingerprint: h.digest("hex"),
