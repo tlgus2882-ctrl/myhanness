@@ -6,7 +6,7 @@ import type { Employee, Role, TeamSize } from '../domain/team';
 import type { Placement, ToolEntry } from '../domain/tools';
 
 export interface Usage { fiveHour: number | null; weekly: number | null; context: number | null } // 쓴 %, null=알 수 없음
-export interface Pending { approvalId: string; title: string; preview: string[]; warn?: string } // "바뀔 것"
+export interface Pending { approvalId: string; title: string; preview: string[]; warn?: string; confirm?: true } // "바뀔 것". confirm이면 화면이 체크를 받은 뒤에만 실행한다
 export interface OfficeState {
   teamSize: TeamSize | null; rooms: Room[]; staff: Employee[];
   tools: ToolEntry[]; installed: string[]; disconnected: string[]; placements: Placement[];

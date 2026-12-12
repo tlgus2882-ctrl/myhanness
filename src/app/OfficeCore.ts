@@ -116,10 +116,10 @@ export class OfficeCore implements OfficeApi {
     return p;
   }
   protected fail(msg: string): never { throw new Error(msg); }
-  protected pending(kind: LogKind, title: string, preview: string[], apply: () => Promise<void>, warn?: string): Pending {
+  protected pending(kind: LogKind, title: string, preview: string[], apply: () => Promise<void>, warn?: string, confirm?: true): Pending {
     const approvalId = `approval-${crypto.randomUUID()}`;
     this.approvals.set(approvalId, { kind, title, apply });
-    return { approvalId, title, preview, warn };
+    return { approvalId, title, preview, warn, ...(confirm && { confirm }) };
   }
   /** 바깥 일(pre) → 직원 파일 맞추기 → 상태 바꾸기. 바깥 일이 실패하면 상태는 그대로다 */
   protected async commit(build: () => Partial<OfficeState>, pre?: () => Promise<void>) {
@@ -394,7 +394,14 @@ export class OfficeCore implements OfficeApi {
     this.room(room);
     const check = checkInstall(tool); // 버전 입력이 없으면 context7은 여기서 거부된다
     if (!check.ok) throw new Error(check.reason);
-    return this.pending('도구', `${tool.name} 설치`, [tool.install.argv.join(' ')], () => this.install(tool, room));
+    const cmd = tool.install.argv.join(' ');
+    if (!tool.custom) return this.pending('도구', `${tool.name} 설치`, [cmd], () => this.install(tool, room));
+    // 팀 파일에서 읽은 직접 추가 도구는 믿지 않고 설치 때 다시 검사한다
+    const p = parseInstall(cmd);
+    const why = !p.ok ? p.reason : p.argv.join(' ') !== cmd ? '명령 모양이 바뀌었어요' : '';
+    if (why) throw new Error(`팀 파일에 적힌 명령이 검사를 통과하지 못했어요: ${why}`);
+    return this.pending('도구', `${tool.name} 설치`, [cmd], () => this.install(tool, room),
+      '허용 목록에 없는 도구예요(팀 파일에 적힌 명령). 명령을 꼭 확인하세요', true);
   }
   async requestCustomInstall(command: string) {
     const p = parseInstall(command);

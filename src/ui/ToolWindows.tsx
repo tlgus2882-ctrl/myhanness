@@ -27,6 +27,15 @@ function PendingView({ p }: { p: Pending }) {
   return <><pre style={preStyle}>{p.preview.join('\n')}</pre>{p.warn && <p className="note">{p.warn}</p>}</>;
 }
 
+/** confirm 결재는 체크 전엔 실행이 잠긴다. approvalId로 key를 걸어 다시 요청하면 체크도 처음부터다 */
+function PendingConfirm({ p, ...rest }: { p: Pending; label: string; run: () => Promise<void>; onClose: () => void; retry: () => Promise<void> }) {
+  const [checked, setChecked] = useState(false);
+  return <>
+    {p.confirm && <label><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} /> 명령을 직접 확인했어요</label>}
+    <Confirm {...rest} disabled={!!p.confirm && !checked} />
+  </>;
+}
+
 /** 요청(request)을 열 때 한 번 보내고, 미리보기를 보여 준 뒤 확인하면 approve 한다. */
 export function RequestWindow({ api, title, request, label, onClose }: { api: OfficeApi; title: string; request: () => Promise<Pending>; label: string; onClose: () => void }) {
   const [p, setP] = useState<Pending | null>(null);
@@ -37,7 +46,7 @@ export function RequestWindow({ api, title, request, label, onClose }: { api: Of
     <Window title={title} onClose={onClose}>
       {p && <PendingView p={p} />}
       {err && <p role="alert" className="note">{err}</p>}
-      {p ? <Confirm key={p.approvalId} label={label} run={() => api.approve(p.approvalId)} onClose={onClose} retry={async () => setP(await req.current())} />
+      {p ? <PendingConfirm key={p.approvalId} p={p} label={label} run={() => api.approve(p.approvalId)} onClose={onClose} retry={async () => setP(await req.current())} />
         : <div className="actions"><button onClick={onClose}>{err ? '닫기' : '취소'}</button></div>}
     </Window>
   );
