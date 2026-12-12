@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
-import { basename, dirname, extname, join, resolve, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appendFile, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -561,10 +561,13 @@ var DEFAULT_RUNTIMES = [
 	}
 ];
 var withDefaultRuntimes = (saved) => [...saved, ...DEFAULT_RUNTIMES.filter((d) => !saved.some((r) => r.name === d.name))];
+/** 기본 프로그램 이름 흉내(대소문자·앞뒤 공백 무시) */
+var isDefaultLookalike = (name) => DEFAULT_RUNTIMES.some((d) => d.name.toLowerCase() === name.trim().toLowerCase());
 function validateRuntime(input, existing) {
 	const name = input.name.trim(), cmd = input.cmd.trim();
 	if (!name || !cmd) return { error: "이름과 명령을 입력해 주세요" };
 	if (existing.some((r) => r.name === name)) return { error: "이미 있는 이름이에요" };
+	if (isDefaultLookalike(name)) return { error: "기본 프로그램과 겹치는 이름이에요" };
 	if (SHELL_CHARS.test(cmd)) return { error: SHELL_MSG };
 	const models = input.models.split(",").map((m) => m.trim()).filter(Boolean);
 	return {
@@ -591,8 +594,8 @@ function teamRuntimes(raw) {
 			cmd: argv.join(" "),
 			signal,
 			models: models.join(",")
-		}, []);
-		if ("error" in v || DEFAULT_RUNTIMES.some((d) => d.name.toLowerCase() === v.name.toLowerCase())) continue;
+		}, out);
+		if ("error" in v) continue;
 		out.push(v);
 	}
 	return out;
@@ -1060,6 +1063,21 @@ function readWorkLine(kind, raw, now) {
 function workResult(name, r) {
 	return ("stopped" in r ? `${name}의 일을 멈췄어요` : r.ok ? `${name}의 결과: ${r.answer}` : `${name}의 일이 실패했어요: ${r.reason}`).replace(/[\r\n\t]+/g, " ").slice(0, 4e3);
 }
+var RUNNERS = /* @__PURE__ */ new Set([
+	"sh",
+	"bash",
+	"zsh",
+	"fish",
+	"node",
+	"python",
+	"python3",
+	"ruby",
+	"perl",
+	"deno",
+	"bun"
+]);
+/** 명령이 프로젝트 안의 파일이나 맡긴 내용을 코드로 실행할 수 있는 모양이면 true */
+var runsProjectContent = (argv) => argv.slice(1).some((a) => a.startsWith("./") || a.startsWith("../")) || !!argv[0]?.includes("/") && !argv[0].startsWith("/") || RUNNERS.has(last(argv[0] ?? "")) && argv.slice(1).some((a) => a === "-c" || a === "-e" || a === "--eval");
 // src/app/OfficeCore.ts
 var STAGES = [
 	"ADR",
@@ -1854,7 +1872,7 @@ var OfficeCore = class {
 			}), async () => {
 				await this.effects.trustRuntime?.(t);
 			});
-		}, "팀 파일에 적힌 프로그램이에요. 승인하면 직원에게 일을 맡길 때 이 명령이 실행돼요. 명령을 꼭 확인하세요", true);
+		}, "팀 파일에 적힌 프로그램이에요. 승인하면 직원에게 일을 맡길 때 이 명령이 실행돼요. 명령을 꼭 확인하세요" + (runsProjectContent(workArgv(rt, "프로그램 기본값", "<할 일 내용>", "<프로젝트 폴더>")) ? " 이 명령은 프로젝트 안의 파일이나 맡기는 내용을 코드로 실행할 수 있어요. 파일이 바뀌어도 다시 묻지 않아요" : ""), true);
 	}
 	async requestRemoveRooms(ids, moves) {
 		const { rooms, staff } = this.state;
@@ -2296,26 +2314,45 @@ function parseLocalFile(text) {
 	});
 }
 // src/server/trustFile.ts
-var trustPath = () => process.env.HARNESS_OFFICE_TRUST || join(homedir(), ".harness-office", "trust.json");
+var defaultPath = () => join(homedir(), ".harness-office", "trust.json");
+var trustPath = () => {
+	const e = process.env.HARNESS_OFFICE_TRUST;
+	return e && isAbsolute(e) ? e : defaultPath();
+};
 var key = (root) => realpath(root).catch(() => resolve(root));
 var isTrust = (t) => !!t && typeof t === "object" && typeof t.name === "string" && Array.isArray(t.argv) && t.argv.every((a) => typeof a === "string");
-async function readAll() {
+/** corrupt: 파일은 있는데 읽을 수 없는 내용 */
+async function readAll(path) {
+	let text;
 	try {
-		const v = JSON.parse(await readFile(trustPath(), "utf8"));
-		return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+		text = await readFile(path, "utf8");
 	} catch {
-		return {};
+		return {
+			all: {},
+			corrupt: false
+		};
 	}
+	try {
+		const v = JSON.parse(text);
+		if (v && typeof v === "object" && !Array.isArray(v)) return {
+			all: v,
+			corrupt: false
+		};
+	} catch {}
+	return {
+		all: {},
+		corrupt: true
+	};
 }
 var entries = (all, k) => {
 	const p = all.projects && typeof all.projects === "object" ? all.projects[k] : void 0;
 	return Array.isArray(p?.runtimes) ? p.runtimes.filter(isTrust) : [];
 };
 async function readTrusted(root) {
-	return entries(await readAll(), await key(root));
+	return entries((await readAll(trustPath())).all, await key(root));
 }
 async function addTrusted(root, rt) {
-	const [all, k] = [await readAll(), await key(root)];
+	const path = trustPath(), [{ all, corrupt }, k] = [await readAll(path), await key(root)];
 	const cur = entries(all, k);
 	if (cur.some((t) => t.name === rt.name && t.argv.join("\0") === rt.argv.join("\0"))) return;
 	const projects = {
@@ -2325,20 +2362,20 @@ async function addTrusted(root, rt) {
 			argv: rt.argv
 		}] }
 	};
-	const path = trustPath(), tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
-	await mkdir(dirname(path), { recursive: true });
-	await writeFile(tmp, JSON.stringify({
-		...all,
-		version: 1,
-		projects
-	}, null, 2) + "\n").catch(async (e) => {
-		await rm(tmp, { force: true });
-		throw e;
-	});
-	await rename(tmp, path).catch(async (e) => {
-		await rm(tmp, { force: true });
-		throw e;
-	});
+	const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
+	try {
+		await mkdir(dirname(path), { recursive: true });
+		if (corrupt) await rename(path, `${path}.broken-${Date.now()}`);
+		await writeFile(tmp, JSON.stringify({
+			...all,
+			version: 1,
+			projects
+		}, null, 2) + "\n");
+		await rename(tmp, path);
+	} catch {
+		await rm(tmp, { force: true }).catch(() => {});
+		throw new Error(`이 컴퓨터에 승인 기록을 쓰지 못했어요(${path}). 폴더 권한을 확인해 주세요`);
+	}
 }
 // src/server/loadState.ts
 var MCP_TIMEOUT = 1e4;

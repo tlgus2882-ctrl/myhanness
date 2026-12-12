@@ -59,3 +59,10 @@ export function workResult(name: string, r: { ok: true; answer: string } | { ok:
   const s = 'stopped' in r ? `${name}의 일을 멈췄어요` : r.ok ? `${name}의 결과: ${r.answer}` : `${name}의 일이 실패했어요: ${r.reason}`;
   return s.replace(/[\r\n\t]+/g, ' ').slice(0, 4000);
 }
+
+const RUNNERS = new Set(['sh', 'bash', 'zsh', 'fish', 'node', 'python', 'python3', 'ruby', 'perl', 'deno', 'bun']);
+/** 명령이 프로젝트 안의 파일이나 맡긴 내용을 코드로 실행할 수 있는 모양이면 true */
+export const runsProjectContent = (argv: string[]): boolean =>
+  argv.slice(1).some(a => a.startsWith('./') || a.startsWith('../')) ||
+  (!!argv[0]?.includes('/') && !argv[0].startsWith('/')) ||
+  (RUNNERS.has(last(argv[0] ?? '')) && argv.slice(1).some(a => a === '-c' || a === '-e' || a === '--eval'));

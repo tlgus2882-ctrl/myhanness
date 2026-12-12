@@ -15,7 +15,7 @@ import { denyRules, parseInstall, toolState, uninstallArgv, type ToolEntry } fro
 import { STATUSLINE_PREVIEW } from '../domain/statusLine';
 import { isBinName } from '../domain/settingsLocal';
 import type { TeamFileV1 } from '../domain/teamFile';
-import { readWorkLine, workKind, workResult } from '../domain/work';
+import { readWorkLine, runsProjectContent, workArgv, workKind, workResult } from '../domain/work';
 
 const STAGES = ['ADR', '플랜', '프로토타입', 'MVP', '페르소나', '개선 루프'];
 const BUF = 200;
@@ -548,7 +548,8 @@ export class OfficeCore implements OfficeApi {
         trustedRuntimes: [...this.state.trustedRuntimes, t],
         decisions: this.state.decisions.filter(d => !(d.status === 'open' && d.runtimeTrust === name)),
       }), async () => { await this.effects.trustRuntime?.(t); });
-    }, '팀 파일에 적힌 프로그램이에요. 승인하면 직원에게 일을 맡길 때 이 명령이 실행돼요. 명령을 꼭 확인하세요', true);
+    }, '팀 파일에 적힌 프로그램이에요. 승인하면 직원에게 일을 맡길 때 이 명령이 실행돼요. 명령을 꼭 확인하세요'
+      + (runsProjectContent(workArgv(rt, '프로그램 기본값', '<할 일 내용>', '<프로젝트 폴더>')) ? ' 이 명령은 프로젝트 안의 파일이나 맡기는 내용을 코드로 실행할 수 있어요. 파일이 바뀌어도 다시 묻지 않아요' : ''), true);
   }
   async requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>) {
     const { rooms, staff } = this.state;
