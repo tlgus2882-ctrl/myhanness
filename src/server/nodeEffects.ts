@@ -68,7 +68,7 @@ export function nodeEffects(root: string, runner: Runner): Effects {
       await files.write(TEAM_FILE, json(team));
       await files.write(LOCAL_FILE, json(local));
     },
-    async mcpStatus(id) { const r = await exec(['claude', 'mcp', 'get', id]); return r.code === 0 ? mcpStatusOf(r.stdout) : 'unknown'; },
+    async mcpStatus(id) { const r = await runner.run(['claude', 'mcp', 'get', id], { cwd: root, timeoutMs: 10_000 }); return r.code === 0 ? mcpStatusOf(r.stdout) : 'unknown'; },
     startWork: (job, on) => startWorkProcess(root, job, on),
     deliver: text => files.append(INBOX, text.replace(/\r?\n/g, ' ') + '\n'),
     async localIgnored() { return (await exec(['git', 'check-ignore', '-q', SETTINGS_LOCAL])).code !== 1; }, // 1만 "무시 안 됨". 저장소가 아니면(128) true
