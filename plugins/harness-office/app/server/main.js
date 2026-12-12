@@ -871,7 +871,7 @@ function parseInstall(cmd) {
 /** `claude mcp get <id>` 출력의 Status 줄을 읽는다. 알 수 없으면 unknown(인증 필요로 잘못 보이지 않게) */
 function mcpStatusOf(stdout) {
 	const line = /^\s*Status:(.*)$/m.exec(stdout)?.[1] ?? "";
-	return /Needs authentication/i.test(line) ? "needsAuth" : /Connected/i.test(line) ? "connected" : "unknown";
+	return /Needs authentication/i.test(line) ? "needsAuth" : /\bConnected\b/i.test(line) ? "connected" : "unknown";
 }
 // src/domain/settingsLocal.ts
 var isBinName = (s) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(s);
@@ -2254,6 +2254,48 @@ var installedOn = async (tools, root, runner) => {
 		};
 	}))).filter((f) => f.ok);
 };
+var CATEGORIES = [
+	"docs",
+	"chat",
+	"code",
+	"deploy",
+	"db",
+	"other"
+];
+/** 팀 파일의 직접 추가 도구는 직접 추가할 때와 같은 검사를 거쳐 다시 만든다. 통과 못 하면 버린다 */
+function normalizeCustomTools(raw, rooms) {
+	const out = [];
+	for (const t of raw) {
+		const argv = t.install.argv, p = parseInstall(argv.join(" "));
+		if (!p.ok || p.argv.length !== argv.length || p.argv.some((a, i) => a !== argv[i])) continue;
+		if (ALLOWLIST.some((a) => a.id === p.name) || out.some((o) => o.id === p.name)) continue;
+		const bins = Array.isArray(t.bins) && t.bins.every((b) => typeof b === "string" && isBinName(b)) ? t.bins : void 0;
+		out.push({
+			id: p.name,
+			name: p.name,
+			install: {
+				via: p.type,
+				argv: p.argv
+			},
+			pkg: p.pkg,
+			custom: true,
+			category: CATEGORIES.includes(t.category) ? t.category : "other",
+			home: rooms.some((r) => r.id === t.home) ? t.home : "ceo",
+			...bins?.length ? { bins } : {}
+		});
+	}
+	return out;
+}
+/** 팀 파일의 실행 프로그램: 검사를 통과 못 하거나 기본 프로그램 이름을 가로채면 버린다 */
+var safeRuntimes = (rts) => rts.filter((r) => {
+	const v = validateRuntime({
+		name: r.name,
+		cmd: r.argv.join(" "),
+		signal: r.signal,
+		models: r.models.join(",")
+	}, []);
+	return !("error" in v) && !DEFAULT_RUNTIMES.some((d) => d.name === v.name);
+});
 async function loadState(root, runner) {
 	const files = new ProjectFiles(root);
 	const [teamText, localText] = [await files.read(TEAM_FILE), await files.read(LOCAL_FILE)];
@@ -2264,17 +2306,14 @@ async function loadState(root, runner) {
 		setupDone: true,
 		teamSize: legacy
 	} : {});
-	const tools = [...ALLOWLIST.map((t) => structuredClone(t)), ...(team?.customTools ?? []).map((t) => ({
-		...t,
-		custom: true
-	}))];
+	const tools = [...ALLOWLIST.map((t) => structuredClone(t)), ...normalizeCustomTools(team?.customTools ?? [], team?.rooms ?? [])];
 	const detected = local?.installed ? null : await installedOn(tools, root, runner);
 	const installed = local?.installed ?? detected.map((f) => f.id);
 	const mcp = tools.filter((t) => t.install.via === "mcp" && installed.includes(t.id));
-	const needsAuth = (await Promise.all(mcp.map(async (t) => {
-		const out = detected ? detected.find((f) => f.id === t.id)?.out : (await mcpGet(t.id, root, runner)).stdout;
-		return out && mcpStatusOf(out) === "needsAuth" ? t.id : null;
-	}))).filter((id) => id !== null);
+	const needsAuth = detected ? mcp.filter((t) => {
+		const out = detected.find((f) => f.id === t.id)?.out;
+		return out && mcpStatusOf(out) === "needsAuth";
+	}).map((t) => t.id) : [];
 	const state = {
 		...base,
 		tools,
@@ -2291,7 +2330,7 @@ async function loadState(root, runner) {
 	if (team) Object.assign(state, {
 		teamSize: team.teamSize,
 		rooms: team.rooms,
-		runtimes: withDefaultRuntimes(team.runtimes),
+		runtimes: withDefaultRuntimes(safeRuntimes(team.runtimes)),
 		displayLevel: team.displayLevel,
 		setupStep: team.setupStep,
 		decisions: team.setupStep === null ? [] : [setupDecision(team.setupStep)],
@@ -2306,7 +2345,8 @@ async function loadState(root, runner) {
 	});
 	return {
 		state,
-		setupAnswers: team?.setupAnswers ?? {}
+		setupAnswers: team?.setupAnswers ?? {},
+		authCheck: detected ? [] : mcp.map((t) => t.id)
 	};
 }
 // plugins/harness-office/statusline.mjs?raw
@@ -2567,7 +2607,7 @@ async function main() {
 		return;
 	}
 	const token = /^[0-9a-f]{64}$/.test(info.token ?? "") ? info.token : randomBytes(32).toString("hex");
-	const { state, setupAnswers } = await loadState(root, spawnRunner);
+	const { state, setupAnswers, authCheck } = await loadState(root, spawnRunner);
 	const api = new OfficeCore(state, nodeEffects(root, spawnRunner), setupAnswers);
 	const web = resolve(dirname(fileURLToPath(import.meta.url)), "../web");
 	const server = await startPreferring({
@@ -2576,6 +2616,7 @@ async function main() {
 		webRoot: existsSync(web) ? web : null,
 		token
 	}, info.port);
+	for (const id of authCheck) api.recheckTool(id).catch(() => {});
 	await files.write(".claude/harness-office/.gitignore", "*\n");
 	await files.write(SERVER_JSON, JSON.stringify({
 		port: server.port,

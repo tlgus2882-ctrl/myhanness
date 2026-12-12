@@ -89,5 +89,5 @@ export function parseInstall(cmd: string): Parsed {
 /** `claude mcp get <id>` 출력의 Status 줄을 읽는다. 알 수 없으면 unknown(인증 필요로 잘못 보이지 않게) */
 export function mcpStatusOf(stdout: string): 'connected' | 'needsAuth' | 'unknown' {
   const line = /^\s*Status:(.*)$/m.exec(stdout)?.[1] ?? '';
-  return /Needs authentication/i.test(line) ? 'needsAuth' : /Connected/i.test(line) ? 'connected' : 'unknown';
+  return /Needs authentication/i.test(line) ? 'needsAuth' : /\bConnected\b/i.test(line) ? 'connected' : 'unknown';
 }
