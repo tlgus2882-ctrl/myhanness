@@ -539,10 +539,11 @@ export class OfficeCore implements OfficeApi {
     const rt = this.state.runtimes.find(r => r.name === name);
     if (!rt) throw new Error('없는 프로그램이에요');
     if (isTrusted(rt, this.state.trustedRuntimes)) throw new Error('이미 승인한 프로그램이에요');
-    return this.pending('도구', `${name} 프로그램 승인`, [rt.argv.join(' ')], async () => {
+    const t = { name, argv: [...rt.argv] }; // 미리보기로 보여 준 명령만 승인한다
+    return this.pending('도구', `${name} 프로그램 승인`, [t.argv.join(' ')], async () => {
       const cur = this.state.runtimes.find(r => r.name === name);
-      if (!cur || isTrusted(cur, this.state.trustedRuntimes)) return;
-      const t = { name, argv: cur.argv };
+      if (!cur || cur.argv.length !== t.argv.length || cur.argv.some((a, i) => a !== t.argv[i])) throw new Error('프로그램 명령이 바뀌었어요. 승인 창을 다시 열어 주세요');
+      if (isTrusted(cur, this.state.trustedRuntimes)) return;
       await this.commit(() => ({
         trustedRuntimes: [...this.state.trustedRuntimes, t],
         decisions: this.state.decisions.filter(d => !(d.status === 'open' && d.runtimeTrust === name)),
