@@ -56,7 +56,7 @@
 - [ ] **Step 1: 실패하는 테스트 — `tests/server/gemini-scan.test.ts`** (임시 폴더를 `mkdtemp`로 만든다)
   - `none`: 빈 폴더 → `{ kind: 'none' }`.
   - `.env`만: `found`, `files` = `[{ path: '.env', text }]`.
-  - `.gemini/settings.json` + `.gemini/commands/a.toml` + 루트 `.env` → `files`가 경로 순(`.env`, `.gemini/commands/a.toml`, `.gemini/settings.json`), 지문은 64자 hex.
+  - `.gemini/settings.json` + `.gemini/commands/a.toml` + 루트 `.env` → `files`가 경로 순(`.env`, `.gemini/commands/a.toml`, `.gemini/settings.json`), 지문은 64자 hex(파일마다 `경로\0바이트길이\0내용`을 이어 해시한다. 길이 접두 덕에 내용에 NUL이 있어도 다른 파일 구성과 겹치지 않는다). 전체 5MB 초과도 `blocked`.
   - 같은 내용 두 번 스캔 → 같은 지문. 파일 내용 한 글자 바꿈 → 다른 지문. 파일 하나 추가 → 다른 지문. 파일 이름만 바꿈(내용 같음) → 다른 지문.
   - 201개 파일 → `{ kind: 'blocked', reason: '이 저장소의 Gemini 설정이 너무 커서 확인할 수 없어요(파일 200개, 파일당 1MB까지).' }`. 1MB+1바이트 파일 하나 → 같은 reason.
   - `.gemini/loop` → `.gemini` 심볼릭 링크(자기 자신) → 끝나고 `blocked`(같은 reason; 깊이 5 넘음). 
