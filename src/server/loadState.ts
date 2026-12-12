@@ -8,7 +8,7 @@ import { setupDecision } from '../domain/setup';
 import { legacyTeamSize, LOCAL_FILE, parseLocalFile, parseTeamFile, TEAM_FILE, type TeamFileV1 } from '../domain/teamFile';
 import { mcpStatusOf, parseInstall, type ToolEntry } from '../domain/tools';
 import { ProjectFiles } from './files';
-import { readTrusted } from './trustFile';
+import { readGeminiTrust, readTrusted } from './trustFile';
 import type { Runner } from './runner';
 
 const MCP_TIMEOUT = 10_000; // 멈춘 상태 확인이 앱 열기를 오래 막지 않게
@@ -66,7 +66,7 @@ export async function loadState(root: string, runner: Runner): Promise<{ state: 
   // 처음 열 때는 설치 확인에서 읽은 출력을 재사용하고, 로컬 파일이 있으면 서버가 뜬 뒤 따로 확인한다(authCheck)
   const needsAuth = detected ? mcp.filter(t => { const out = detected.find(f => f.id === t.id)?.out; return out && mcpStatusOf(out) === 'needsAuth'; }).map(t => t.id) : [];
   const state: OfficeState = {
-    ...base, trustedRuntimes: await readTrusted(root), tools, installed, needsAuth, disconnected: (local?.disconnected ?? []).filter(real), usage: { fiveHour: null, weekly: null, context: null },
+    ...base, trustedRuntimes: await readTrusted(root), trustedGemini: await readGeminiTrust(root), tools, installed, needsAuth, disconnected: (local?.disconnected ?? []).filter(real), usage: { fiveHour: null, weekly: null, context: null },
     placements: team ? team.placements.filter(p => real(p.toolId)) : base.placements.filter(p => installed.includes(p.toolId)),
   };
   if (team) {

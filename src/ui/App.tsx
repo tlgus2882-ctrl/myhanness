@@ -7,7 +7,7 @@ import type { WindowSpec } from './windows';
 import { BuildMenu, type Tab } from './BuildMenu';
 import { AddRoom, RemoveRooms, RoomWindow } from './RoomWindows';
 import { ROLE_KO, AddEmployee, AddRuntime, EmployeeWindow, RemoveEmployees } from './StaffWindows';
-import { CustomToolWindow, FurnitureWindow, InstallWindow, ToolStateWindow, TrustRuntimeWindow } from './ToolWindows';
+import { CustomToolWindow, FurnitureWindow, InstallWindow, ToolStateWindow, TrustGeminiWindow, TrustRuntimeWindow } from './ToolWindows';
 import { InboxWindow } from './InboxWindow';
 import { ChatBar } from './ChatBar';
 import { StatusLineWindow } from './StatusLineWindow';
@@ -50,6 +50,7 @@ export function App({ api }: { api: OfficeApi }) {
         : openWindow?.kind === 'employee' && win ? <EmployeeWindow key={openWindow.employeeId} {...ctx} employeeId={openWindow.employeeId} open={openW} />
         : openWindow?.kind === 'removeEmployees' ? <RemoveEmployees key={(openWindow.ids ?? []).join()} {...ctx} ids={openWindow.ids} />
         : openWindow?.kind === 'addRuntime' ? <AddRuntime {...ctx} />
+        : openWindow?.kind === 'trustGemini' ? <TrustGeminiWindow {...ctx} />
         : openWindow?.kind === 'trustRuntime' ? <TrustRuntimeWindow key={openWindow.name} {...ctx} name={openWindow.name} />
         : openWindow?.kind === 'furniture' && win ? <FurnitureWindow key={openWindow.placementId} {...ctx} placementId={openWindow.placementId} open={openW} />
         : openWindow?.kind === 'install' ? <InstallWindow key={openWindow.toolId} {...ctx} toolId={openWindow.toolId} selectedRoom={selectedRoom} />
@@ -62,7 +63,7 @@ export function App({ api }: { api: OfficeApi }) {
 
 export function titleOf(w: WindowSpec | null, s: OfficeState): { title: string } | null | undefined {
   if (!w) return null;
-  const fixed: Partial<Record<WindowSpec['kind'], string>> = { inbox: '결재함', log: '기록', statusLine: '상태줄', removeEmployees: '직원 제거', addRuntime: '다른 AI 추가', trustRuntime: '프로그램 승인', customTool: '목록에 없는 도구' };
+  const fixed: Partial<Record<WindowSpec['kind'], string>> = { inbox: '결재함', log: '기록', statusLine: '상태줄', removeEmployees: '직원 제거', addRuntime: '다른 AI 추가', trustRuntime: '프로그램 승인', trustGemini: 'Gemini 설정 승인', customTool: '목록에 없는 도구' };
   if (fixed[w.kind]) return { title: fixed[w.kind]! };
   if (w.kind === 'install') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} 설치` };
   if (w.kind === 'toolState') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} ${{ disconnect: '연결 끊기', reconnect: '다시 연결', delete: '삭제' }[w.action]}` };

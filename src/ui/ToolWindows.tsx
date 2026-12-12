@@ -58,6 +58,9 @@ export function InstallWindow({ api, state, toolId, selectedRoom, onClose }: Ctx
   return <RequestWindow api={api} title={`${nameOf(state, toolId)} 설치`} label="실행" onClose={onClose} request={() => api.requestInstall(toolId, selectedRoom ?? undefined)} />;
 }
 
+export function TrustGeminiWindow({ api, onClose }: Ctx) {
+  return <RequestWindow api={api} title="Gemini 설정 승인" label="실행" onClose={onClose} request={() => api.requestTrustGemini()} />;
+}
 export function TrustRuntimeWindow({ api, name, onClose }: Ctx & { name: string }) {
   return <RequestWindow api={api} title="프로그램 승인" label="실행" onClose={onClose} request={() => api.requestTrustRuntime(name)} />;
 }

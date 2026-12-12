@@ -10,7 +10,7 @@ export interface Pending { approvalId: string; title: string; preview: string[];
 export interface OfficeState {
   teamSize: TeamSize | null; rooms: Room[]; staff: Employee[];
   tools: ToolEntry[]; installed: string[]; disconnected: string[]; needsAuth: string[]; /* 저장하지 않는다 */ placements: Placement[];
-  runtimes: Runtime[]; trustedRuntimes: { name: string; argv: string[] }[]; /* 이 컴퓨터에서 승인한 것. 저장하지 않는다 */ decisions: Decision[]; setupStep: number | null; // null = 끝남
+  runtimes: Runtime[]; trustedRuntimes: { name: string; argv: string[] }[]; /* 이 컴퓨터에서 승인한 것. 저장하지 않는다 */ trustedGemini: string | null; /* 승인한 Gemini 설정 지문. 저장하지 않는다 */ decisions: Decision[]; setupStep: number | null; // null = 끝남
   stage: string; stages: string[]; progress: number | null; usage: Usage;
   displayLevel: 1 | 2 | 3; availableLevels: (1 | 2 | 3)[]; log: LogEntry[];
 }
@@ -47,6 +47,7 @@ export interface OfficeApi {
   requestAddEmployee(input: { role: Role; name: string; tool: string; model: string; room: RoomId }): Promise<Pending>;
   requestRemoveEmployees(ids: string[]): Promise<Pending>;
   requestAddRuntime(input: { name: string; cmd: string; signal: 'json' | 'text'; models: string }): Promise<Pending>;
+  requestTrustGemini(): Promise<Pending>; // 살펴볼 설정이 없거나 막혔거나 이미 승인했으면 reject
   requestTrustRuntime(name: string): Promise<Pending>; // 없는 이름·이미 승인했으면 reject
   requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>): Promise<Pending>;
   approve(approvalId: string): Promise<void>; // 모르는 id·재사용 id는 reject
