@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { useEscape } from './escape';
+
 export const SEEN_KEY = 'harness.guide.seen';
 export const STEPS: { name: string; text: string; target: string }[] = [
   { name: '결재함', target: '.mailbox', text: '직원이 "이거 해도 될까요?" 하고 물어보는 곳이에요. 결재 건수가 쌓이면 여기를 눌러 허락하거나 거절하세요.' },
@@ -14,11 +16,7 @@ export const STEPS: { name: string; text: string; target: string }[] = [
 export type GuideState = null | 'menu' | { tour: true; i: number } | { tour: false; i: number };
 
 export function GuideMenu({ onPick, onClose }: { onPick: (i: number | 'all') => void; onClose: () => void }) {
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [onClose]);
+  useEscape(onClose, 4);
   return (
     <div className="guide-menu" role="menu" aria-label="가이드 메뉴">
       <button role="menuitem" onClick={() => onPick('all')}>처음부터 둘러보기</button>
@@ -38,11 +36,7 @@ export function GuideStep({ i, tour, onNext, onDone }: { i: number; tour: boolea
     return () => window.removeEventListener('resize', measure);
   }, [s.target]);
   useEffect(() => { primary.current?.focus(); }, []);
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onDone(); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [onDone]);
+  useEscape(onDone, 3);
   const last = i === STEPS.length - 1;
   return (
     <>
