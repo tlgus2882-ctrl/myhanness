@@ -9,6 +9,7 @@ import { mcpStatusOf, type ToolEntry } from '../domain/tools';
 import { ProjectFiles } from './files';
 import type { Runner } from './runner';
 import { startWorkProcess } from './work';
+import { addTrusted } from './trustFile';
 
 export const SETTINGS_LOCAL = '.claude/settings.local.json';
 export const INBOX = '.claude/harness-office/inbox.txt';
@@ -68,6 +69,7 @@ export function nodeEffects(root: string, runner: Runner): Effects {
       await files.write(TEAM_FILE, json(team));
       await files.write(LOCAL_FILE, json(local));
     },
+    trustRuntime: rt => addTrusted(root, rt),
     async mcpStatus(id) { const r = await runner.run(['claude', 'mcp', 'get', id], { cwd: root, timeoutMs: 10_000 }); return r.code === 0 ? mcpStatusOf(r.stdout) : 'unknown'; },
     startWork: (job, on) => startWorkProcess(root, job, on),
     deliver: text => files.append(INBOX, text.replace(/\r?\n/g, ' ') + '\n'),

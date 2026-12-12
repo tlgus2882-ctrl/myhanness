@@ -123,6 +123,7 @@ export class RemoteOfficeApi implements OfficeApi {
   setToolBins(toolId: string, bins: string[]) { return this.call<void>('setToolBins', toolId, bins); }
   requestAddEmployee(input: Parameters<OfficeApi['requestAddEmployee']>[0]) { return this.call<Pending>('requestAddEmployee', input); }
   requestRemoveEmployees(ids: string[]) { return this.call<Pending>('requestRemoveEmployees', ids); }
+  requestTrustRuntime(name: string) { return this.call<Pending>('requestTrustRuntime', name); }
   requestAddRuntime(input: Parameters<OfficeApi['requestAddRuntime']>[0]) { return this.call<Pending>('requestAddRuntime', input); }
   requestRemoveRooms(ids: RoomId[], moves: Record<string, RoomId>) { return this.call<Pending>('requestRemoveRooms', ids, moves); }
   approve(approvalId: string) { return this.call<void>('approve', approvalId); }
