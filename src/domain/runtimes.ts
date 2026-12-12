@@ -1,3 +1,4 @@
+import { SHELL_CHARS, SHELL_MSG } from './shell';
 const DEFAULT_MODEL = '프로그램 기본값';
 export interface Runtime { name: string; argv: string[]; models: string[]; signal: 'json' | 'text'; limitTools: boolean }
 
@@ -14,7 +15,8 @@ export function validateRuntime(input: { name: string; cmd: string; signal: 'jso
   const name = input.name.trim(), cmd = input.cmd.trim();
   if (!name || !cmd) return { error: '이름과 명령을 입력해 주세요' };
   if (existing.some(r => r.name === name)) return { error: '이미 있는 이름이에요' };
-  if (/[;&|`$<>\n\r]/.test(cmd)) return { error: '셸 기호(; & | ` $ < >)와 줄바꿈은 쓸 수 없어요' };
+  if (SHELL_CHARS.test(cmd)) return { error: SHELL_MSG };
   const models = input.models.split(',').map(m => m.trim()).filter(Boolean);
+  // shortcut: 공백으로만 나눈다(따옴표 처리 없음), 따옴표 든 인자가 필요해지면 바꾼다
   return { name, argv: cmd.split(/\s+/), models: models.length ? models : [DEFAULT_MODEL], signal: input.signal, limitTools: false };
 }

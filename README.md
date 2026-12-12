@@ -174,7 +174,10 @@ tests/
 | 사무실 화면 스파이크 4개 (플랜 04, [#10](https://github.com/tlgus2882-ctrl/myhanness/issues/10)) | 완료 (설계 변경 없음) |
 | 백엔드 1 (서버·실제 어댑터, 플랜 06) | 완료 |
 | 플랜 07 (신호) | 완료 (손 스모크 통과, [signals-smoke](docs/guides/signals-smoke.md)) |
-| **플랜 08 (다른 AI·플러그인)** | **구현 끝, 손 스모크 대기** (`feat/other-ai`) |
+| 플랜 08 (다른 AI·플러그인) | 완료 (손 스모크 통과, [other-ai-smoke](docs/guides/other-ai-smoke.md)) |
+| 백엔드 릴리스 (플랜 06~08, PR #29) | 완료, main에 머지 |
+| 옛 팀 파일로도 앱 열기 (PR #30, #31) | 완료, main에 머지 |
+| **1차 MVP 정리·최종 리뷰** | **다음** |
 
 ## 다음에 할 일
 
@@ -183,26 +186,18 @@ tests/
 1. **환경 정리**
    - 5173에서 오래 켜져 있는 `pnpm dev`가 있으면 끄기. 그래야 `pnpm e2e`가 돌아가요.
    - `git switch beta1 && git pull`로 최신 상태에서 시작.
-2. **플러그인 v1.3 쓰기**
-   - Claude Code에서 `/plugin marketplace add tlgus2882-ctrl/myhanness`, `/plugin install my-harness@myhanness`.
+2. **플러그인 설치·업데이트**
+   - Claude Code에서 `/plugin marketplace add tlgus2882-ctrl/myhanness` 뒤 `/plugin install my-harness@myhanness`, `/plugin install harness-office@myhanness`.
+   - harness-office 버전은 0.1.0으로 고정돼 있어요(커밋된 테스트). 새 릴리스를 받으려면 `/plugin uninstall` → `/plugin marketplace update myhanness` → `/plugin install` 순서로 다시 설치해요.
    - 조직 카탈로그의 예전 my-harness가 겹치면 `/plugin`에서 끄기. 조직 카탈로그 자체는 Owner가 바꿔야 해요.
-3. **플랜 04 스파이크 결과 읽기 (완료, [#10](https://github.com/tlgus2882-ctrl/myhanness/issues/10))**
-   - `docs/spikes/04`~`07`. 요약:
-     - Gemini CLI는 `gemini -o stream-json -p`로 진행 이벤트가 실시간으로 나와요 (`signal: 'json'`).
-     - 5시간·주간 한도는 statusLine 입력의 `rate_limits`에서 읽어요.
-     - 앱의 말은 받은 편지함 + `Stop` 훅(작업 중) + `UserPromptSubmit` 훅(쉬는 중)으로 넣어요.
-     - 직원별 MCP 토글은 에이전트 `tools`에 `mcp__<서버>`를 넣고 빼는 것으로 돼요.
-4. **백엔드 플랜 쓰기 전에 정할 것 ([#13](https://github.com/tlgus2882-ctrl/myhanness/issues/13))**
-   - 실제 어댑터의 미리보기 확인 단계
-   - watch 계약
-   - deny 규칙과 다시 연결
-   - 목록 밖 CLI의 deny 규칙
-   - 승인 실패 후 재시도
-5. **백엔드 다음 플랜** (백엔드 1은 완료)
-   - 플랜 07: 신호. 완료.
-   - 플랜 08: 다른 AI·플러그인. 구현 끝. 남은 일은 `docs/guides/other-ai-smoke.md` 스모크를 돌려 결과 적기
-6. **개선 이슈 (프로토타입 2차 리뷰에서 나온 것)**
-   - P1: [#12](https://github.com/tlgus2882-ctrl/myhanness/issues/12) 입력 검사, [#14](https://github.com/tlgus2882-ctrl/myhanness/issues/14) 접근성, [#15](https://github.com/tlgus2882-ctrl/myhanness/issues/15) 설계 누락 2개
-   - P2: [#16](https://github.com/tlgus2882-ctrl/myhanness/issues/16) 외형(디자이너 리뷰 때), [#17](https://github.com/tlgus2882-ctrl/myhanness/issues/17) 작은 개선·테스트 빈자리
+3. **개선 이슈 P1 (프로토타입 2차 리뷰에서 나온 것)**
+   - [#12](https://github.com/tlgus2882-ctrl/myhanness/issues/12) 설치 명령·방 이름 입력 검사
+   - [#14](https://github.com/tlgus2882-ctrl/myhanness/issues/14) 접근성
+   - [#15](https://github.com/tlgus2882-ctrl/myhanness/issues/15) 설계 누락 2개(목록 밖 도구 위치, 결재 기록 필터)
+4. **1차 MVP 정리와 최종 리뷰**
+   - 백엔드(플랜 06~08)가 끝났으니 하네스 순서상 다음이에요. 그 뒤 페르소나 테스트 → 개선 루프.
+5. **개선 이슈 P2**
+   - [#16](https://github.com/tlgus2882-ctrl/myhanness/issues/16) 외형(디자이너 리뷰 때)
+   - [#17](https://github.com/tlgus2882-ctrl/myhanness/issues/17) 작은 개선·테스트 빈자리
 
-Claude Code에서는 `/my-harness:my-harness`로 하네스를 불러온 뒤 "README의 다음에 할 일 5번부터 이어서"라고 하면 돼요.
+Claude Code에서는 `/my-harness:my-harness`로 하네스를 불러온 뒤 "README의 다음에 할 일 3번부터 이어서"라고 하면 돼요.
