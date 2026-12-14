@@ -1,7 +1,7 @@
 // Claude Code 훅: 이벤트를 앱 서버로 보내고, 앱에서 보낸 말(받은 편지함)을 Claude에게 전한다.
 // 절대 Claude를 막지 않는다: 어떤 일이 있어도 종료 코드 0, 표준 오류 출력 없음.
 import { spawn } from 'node:child_process';
-import { lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, lstatSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +35,29 @@ async function post(body) {
   });
 }
 
+/** 상태줄이 없는 곳(데스크톱 앱·VS Code)을 위해 대화 기록 끝부분으로 컨텍스트 %를 계산한다. 200k를 넘은 적이 있으면 1M 창으로 본다 */
+function contextFromTranscript(path) {
+  if (typeof path !== 'string' || !path) return null;
+  let text;
+  try {
+    if (!lstatSync(path).isFile()) return null; // FIFO 같은 특수 파일에서 멈추지 않게
+    const fd = openSync(path, 'r');
+    try { const size = fstatSync(fd).size, n = Math.min(size, 4_000_000), buf = Buffer.alloc(n); readSync(fd, buf, 0, n, size - n); text = buf.toString('utf8'); } finally { closeSync(fd); }
+  } catch { return null; }
+  let last = null, max = 0;
+  for (const l of text.split('\n')) {
+    let o;
+    try { o = JSON.parse(l); } catch { continue; }
+    const u = o?.message?.usage;
+    if (!u) continue;
+    const n = (v) => (typeof v === 'number' && v > 0 ? v : 0), t = n(u.input_tokens) + n(u.cache_creation_input_tokens) + n(u.cache_read_input_tokens);
+    max = Math.max(max, t);
+    if (o.type === 'assistant' && t > 0) last = t; // 0은 Claude Code가 남기는 오류 메시지
+  }
+  if (last === null) return null;
+  return Math.min(100, Math.round((last / (max > 200_000 ? 1_000_000 : 200_000)) * 100));
+}
+
 /** rename으로 가져간 쪽만 읽는다. 먼저 남은 inbox.reading, 없으면 inbox.txt */
 async function takeInbox() {
   const mine = join(dir, `inbox.reading.${process.pid}`);
@@ -54,7 +77,8 @@ try {
   // JSON.stringify는 undefined 키를 뺀다
   const sig = { kind: 'hook', event, session: hook.session_id, agentId: str(hook.agent_id), agentType: str(hook.agent_type), tool: str(hook.tool_name), input: Object.keys(input).length ? input : undefined };
   const sent = post(sig).catch((e) => { if (event === 'UserPromptSubmit' && e?.cause?.code === 'ECONNREFUSED') try { autostart(); } catch { /* 못 띄워도 그대로 */ } }); // 서버가 멎어도 전체가 약 1초로 끝나게 두 요청을 겹쳐 보낸다
-  let delivered;
+  let delivered, ctxSent;
+  if (event === 'Stop') { const c = contextFromTranscript(hook.transcript_path); if (c !== null) ctxSent = post({ kind: 'context', context: c }).catch(() => {}); } // 겹쳐 보내 서버가 멎어도 약 1초
 
   if (event === 'Stop' || event === 'UserPromptSubmit') {
     const lines = await takeInbox();
@@ -70,6 +94,6 @@ try {
       delivered = post({ kind: 'delivered', count: Math.min(lines.length, 1000) });
     }
   }
-  await Promise.allSettled([sent, delivered]);
+  await Promise.allSettled([sent, delivered, ctxSent]);
 } catch { /* 훅은 Claude를 막지 않는다 */ }
 process.exitCode = 0;
