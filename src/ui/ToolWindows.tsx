@@ -43,7 +43,7 @@ export function RequestWindow({ api, title, request, label, onClose }: { api: Of
   const req = useRef(request); req.current = request;
   useEffect(() => { let live = true; req.current().then(x => live && setP(x), e => live && setErr(msg(e))); return () => { live = false; }; }, []);
   return (
-    <Window title={title} onClose={onClose}>
+    <Window title={title} onClose={onClose} focusKey={p?.approvalId ?? err} focusDialog={!!(p || err)}>
       {p && <PendingView p={p} />}
       {err && <p role="alert" className="note">{err}</p>}
       {p ? <PendingConfirm key={p.approvalId} p={p} label={label} run={() => api.approve(p.approvalId)} onClose={onClose} retry={async () => setP(await req.current())} />
