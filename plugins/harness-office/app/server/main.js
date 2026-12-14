@@ -1494,7 +1494,7 @@ var OfficeCore = class {
 		if (d.legacySetup) {
 			if (decision.answer.cardId === "redo") {
 				const { teamSize, staff, setupStep, decisions, progress } = initialState({});
-				this.setupAnswers = {};
+				for (const e of this.state.staff) if (e.role !== "coordinator") await this.stopWork(e.id);
 				await this.commit(() => ({
 					teamSize,
 					staff: this.withTools(staff),
@@ -1504,6 +1504,7 @@ var OfficeCore = class {
 				}), async () => {
 					for (const e of this.state.staff.filter((x) => x.role !== "coordinator" && this.limits(x))) await this.effects.removeAgent(e);
 				});
+				this.setupAnswers = {};
 			} else this.set({ decisions: rest() });
 			note();
 			return { accepted };
