@@ -1,7 +1,7 @@
 // Claude Code 훅: 이벤트를 앱 서버로 보내고, 앱에서 보낸 말(받은 편지함)을 Claude에게 전한다.
 // 절대 Claude를 막지 않는다: 어떤 일이 있어도 종료 코드 0, 표준 오류 출력 없음.
 import { spawn } from 'node:child_process';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,8 +14,12 @@ const str = (v) => (typeof v === 'string' && v ? v : undefined);
 /** 서버가 꺼진 것(연결 거부)을 처음 말에서 알아채면 open.mjs를 떼어내 띄운다. 30초에 한 번만 */
 function autostart() {
   const lock = join(dir, 'autostart.lock');
-  try { if (Date.now() - statSync(lock).mtimeMs < 30_000) return; } catch { /* 잠금 없음 */ }
-  writeFileSync(lock, String(Date.now()));
+  try { // 링크는 따라가지 않는다: 낡았거나 일반 파일이 아니면 링크 자체만 지우고, 'wx'로 새로 만든다(동시에 뜬 세션과의 경합도 막음)
+    const st = lstatSync(lock);
+    if (st.isFile() && Date.now() - st.mtimeMs < 30_000) return;
+    rmSync(lock, { force: true });
+  } catch { /* 잠금 없음 */ }
+  try { writeFileSync(lock, String(Date.now()), { flag: 'wx' }); } catch { return; }
   const open = process.env.HARNESS_OFFICE_OPEN ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'open.mjs');
   spawn(process.execPath, [open, process.env.CLAUDE_PROJECT_DIR ?? process.cwd()], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
 }
