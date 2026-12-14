@@ -457,6 +457,10 @@ function parseSignal(x) {
 			context
 		} : null;
 	}
+	if (x.kind === "context") return typeof x.context === "number" && x.context >= 0 && x.context <= 100 ? {
+		kind: "context",
+		context: x.context
+	} : null;
 	if (x.kind === "delivered" && x.ids === void 0) return typeof x.count === "number" && Number.isInteger(x.count) && x.count >= 1 && x.count <= 1e3 ? {
 		kind: "delivered",
 		count: x.count
@@ -1755,6 +1759,16 @@ var OfficeCore = class {
 				usageAt: at
 			}, false);
 			if (prev.fiveHour !== s.fiveHour || prev.weekly !== s.weekly || prev.context !== s.context) this.effects.saveUsage?.(usage, at).catch((e) => this.note("도구", `사용량을 저장하지 못했어요: ${e.message}`, false));
+		} else if (s.kind === "context") {
+			const prev = this.state.usage, usage = {
+				...prev,
+				context: s.context
+			};
+			this.set({
+				usage,
+				contextAt: (/* @__PURE__ */ new Date()).toISOString()
+			}, false);
+			if (prev.context !== s.context) this.effects.saveUsage?.(usage, this.state.usageAt ?? null).catch((e) => this.note("도구", `사용량을 저장하지 못했어요: ${e.message}`, false));
 		} else if (s.kind === "delivered") {
 			let left = "count" in s ? s.count : 0;
 			const hit = (e) => "ids" in s ? !!e.id && s.ids.includes(e.id) : e.waiting === true && left-- > 0;
