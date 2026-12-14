@@ -3,6 +3,7 @@ import type { Effects } from '../app/effects';
 import { agentMarkdown, agentPath } from '../domain/agentFile';
 import script from '../../plugins/harness-office/statusline.mjs?raw';
 import { editStatusLine, STATUSLINE_SAVED, STATUSLINE_SCRIPT, statusLineCommand } from '../domain/statusLine';
+import { USAGE_FILE } from '../domain/usage';
 import { editDeny, isBinName } from '../domain/settingsLocal';
 import { LOCAL_FILE, TEAM_FILE, toFiles } from '../domain/teamFile';
 import { mcpStatusOf, type ToolEntry } from '../domain/tools';
@@ -71,6 +72,7 @@ export function nodeEffects(root: string, runner: Runner): Effects {
       await files.write(TEAM_FILE, json(team));
       await files.write(LOCAL_FILE, json(local));
     },
+    saveUsage: u => files.write(USAGE_FILE, json({ version: 1, ...u })),
     trustRuntime: rt => addTrusted(root, rt),
     inspectGemini: () => scanGemini(root),
     trustGemini: fp => setGeminiTrust(root, fp),
