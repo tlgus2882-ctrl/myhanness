@@ -5,6 +5,20 @@ Claude Code로 일하는 AI 팀을 **사무실 화면**으로 보여 주는 앱�
 - **사무실 화면(하네스 오피스):** 에이전트가 역할별 직원으로 보이고, 결정할 것은 결재함에 카드로 올라와요. 경영 시뮬레이션 게임처럼 방을 짓고, 도구를 가구로 놓고, 직원을 옮겨요. 지금은 **1차 MVP**예요. 실제 로컬 서버로 돌고 Claude Code의 신호(훅·상태줄·결재 MCP)와 다른 AI(Codex·Gemini)에 이어져요. Mock API는 `pnpm dev` 개발용으로만 남아 있어요.
 - **my-harness 플러그인:** 새 프로젝트나 기존 프로젝트에 내 하네스 구조(v1.3)를 적용해요. 시작 설정 → 도구 연결 → 설계(ADR) → 플랜(이슈) → 프로토타입 → 백엔드 → MVP → 페르소나 테스트 → 개선 루프 순서로 진행해요.
 
+## 화면
+
+개발용 Mock(`pnpm dev`)에서 시작 설정을 마친 뒤 찍은 화면이에요.
+
+| 사무실 | 결재함 |
+| --- | --- |
+| ![역할별 직원이 방에서 일하는 사무실 화면](docs/images/01-office.png) | ![직원이 목록에 없는 도구를 요청한 결재 카드](docs/images/02-inbox.png) |
+| 방을 짓고 도구를 가구로 놓으면, 직원이 일의 단계에 따라 방을 오가요. | 결정할 것은 카드로 올라와요. 답하면 결재 기록이 남아요. |
+
+| 도구 설치 | 직원 |
+| --- | --- |
+| ![설치 명령과 외부 서버, 바뀌는 것, 받는 직원을 보여 주는 설치 창](docs/images/03-install.png) | ![일하는 방, AI 프로그램·모델, 쓸 수 있는 도구를 고르는 직원 창](docs/images/04-employee.png) |
+| 실행할 명령과 외부 서버, 바뀌는 파일, 도구를 받게 될 직원을 먼저 보여 주고 승인을 받아요. | 일하는 방, AI 프로그램·모델, 쓸 수 있는 도구를 직원마다 정해요. |
+
 ## 프로젝트 설정
 
 | 항목 | 값 |
@@ -184,6 +198,9 @@ tests/
 | P0 묶음 (`fix/p0-persona`) | 완료, beta1에 머지(PR #42) → main 릴리스(PR #43) |
 | #41 실행 프로그램 승인 (`fix/runtime-trust`) | 완료, beta1에 머지(PR #45) → main 릴리스(PR #46). 팀 파일에서 온 다른 AI 프로그램은 이 컴퓨터에서 한 번 승인해야 실행돼요. 승인 기록은 프로젝트 밖 `~/.harness-office/trust.json`에 둬요 |
 | #44 Gemini 저장소 설정 승인 (`fix/gemini-trust`) | Gemini로 띄우는 직원은 저장소의 `.gemini/`·`.env` 내용을 이 컴퓨터에서 승인해야 일해요. 내용이 바뀌면 다시 물어요 |
+| #39 페르소나 2 P1 (`fix/persona2`) | Context7 앱 설치, 창 포커스, 하단 막대·팝업 가림 |
+| #40 페르소나 3 P1 (`fix/persona2`) | 설치 미리보기의 위험·바뀌는 것, 다른 이름 Context7 CVE 검사, 권한 설명, 접속 코드 안내 |
+| #38 페르소나 1 P1 (`fix/persona2`) | 시작 설정 안내·완료 알림, 쉬운 말 선택지, 직원 수 문구, 직원 설명, 빈 방 용도 |
 
 ## 다음에 할 일
 
@@ -196,11 +213,7 @@ tests/
    - Claude Code에서 `/plugin marketplace add tlgus2882-ctrl/myhanness` 뒤 `/plugin install my-harness@myhanness`, `/plugin install harness-office@myhanness`.
    - harness-office 버전은 0.1.0으로 고정돼 있어요(커밋된 테스트). 새 릴리스를 받으려면 `/plugin uninstall` → `/plugin marketplace update myhanness` → `/plugin install` 순서로 다시 설치해요.
    - 조직 카탈로그의 예전 my-harness가 겹치면 `/plugin`에서 끄기. 조직 카탈로그 자체는 Owner가 바꿔야 해요.
-3. **P1 묶음 (페르소나 테스트에서 나온 것)**
-   - [#38](https://github.com/tlgus2882-ctrl/myhanness/issues/38) 첫 사용자(페르소나 1)
-   - [#39](https://github.com/tlgus2882-ctrl/myhanness/issues/39) 하네스 숙련자(페르소나 2)
-   - [#40](https://github.com/tlgus2882-ctrl/myhanness/issues/40) 보안 중시(페르소나 3)
-4. **개선 이슈 P2**
+3. **개선 이슈 P2**
    - [#16](https://github.com/tlgus2882-ctrl/myhanness/issues/16) 외형(디자이너 리뷰 때)
    - [#17](https://github.com/tlgus2882-ctrl/myhanness/issues/17) 작은 개선·테스트 빈자리
 

@@ -6,6 +6,94 @@ import { appendFile, mkdir, readFile, realpath, rename, rm, writeFile } from "no
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { spawn } from "node:child_process";
+// src/domain/guard.ts
+function normalize(path) {
+	const p = path.replace(/\\/g, "/");
+	if (p.startsWith("/") || /^[a-zA-Z]:/.test(p)) throw new Error(`절대 경로는 쓸 수 없습니다: ${path}`);
+	const out = [];
+	for (const seg of p.split("/")) {
+		if (seg === "" || seg === ".") continue;
+		if (seg === "..") {
+			if (!out.pop()) throw new Error(`프로젝트 밖 경로는 쓸 수 없습니다: ${path}`);
+		} else out.push(seg);
+	}
+	return out;
+}
+function assertWritable(path) {
+	const segs = normalize(path).map((s) => s.toLowerCase());
+	const [a, b] = segs;
+	const isEnv = segs.some((s) => s.startsWith(".env") && s !== ".env.example");
+	if (a === ".github" && b === "workflows" || a === "secrets" || isEnv) throw new Error(`쓰기 금지 경로입니다: ${path}`);
+}
+var CONTEXT7_PATCHED_AFTER = [
+	2,
+	1,
+	2
+];
+function checkInstall(tool, version) {
+	if (tool.id !== "context7") return { ok: true };
+	const m = /^[vV]?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+].*)?$/.exec((version ?? "").trim());
+	if (!m) return {
+		ok: false,
+		reason: `Context7 버전을 확인할 수 없어 설치하지 않습니다 (${version || "없음"})`
+	};
+	const v = [
+		m[1],
+		m[2],
+		m[3]
+	].map((x) => Number(x ?? 0));
+	for (let i = 0; i < 3; i++) {
+		const d = v[i] - CONTEXT7_PATCHED_AFTER[i];
+		if (d > 0) return { ok: true };
+		if (d < 0) break;
+	}
+	return {
+		ok: false,
+		reason: `Context7 ${version} 이하는 CVE-2026-75130 취약 버전이라 설치할 수 없습니다 (2.1.3 이상 필요)`
+	};
+}
+// src/domain/pinnedVersion.ts
+/** 설치 명령에서 고정된 패키지 버전을 읽는다. 옵션(-로 시작)은 보지 않고, @가 맨 앞이 아닌 마지막 인자의 마지막 @ 뒤가 버전이다. */
+function pinnedVersion(argv) {
+	const pkg = argv.filter((a) => !a.startsWith("-") && a.lastIndexOf("@") > 0).at(-1);
+	return pkg?.slice(pkg.lastIndexOf("@") + 1);
+}
+// src/domain/installRisks.ts
+var CASK = "종류: 앱(brew cask) — 앱을 설치하고 설치 스크립트가 관리자 권한을 요청할 수 있어요";
+/** 설치 명령(argv)이 컴퓨터에 하는 일 중 위험·종류 줄. 받는 직원 줄은 상태가 필요해서 OfficeCore가 붙인다. */
+function installRisks(argv, via) {
+	if (via === "mcp") {
+		const sep = argv.indexOf("--"), head = sep < 0 ? argv : argv.slice(0, sep);
+		const t = head.findIndex((a) => a === "-t" || a === "--transport");
+		const transport = t < 0 ? void 0 : head[t + 1];
+		const out = [];
+		const pos = [];
+		for (let i = 3; i < head.length; i++) if (/^(-t|--transport|-s|--scope)$/.test(head[i])) i++;
+		else if (!head[i].startsWith("-")) pos.push(head[i]);
+		const program = transport === "http" || transport === "sse" ? [] : [...pos.slice(1), ...sep < 0 ? [] : argv.slice(sep + 1)];
+		if (program.length) out.push(`⚠ Claude를 실행할 때마다 이 프로그램이 함께 떠요: ${program.join(" ")}`);
+		if (transport === "http" || transport === "sse") {
+			let host = "알 수 없음";
+			try {
+				host = new URL(argv.find((a) => /^https?:\/\//.test(a)) ?? "").host || host;
+			} catch {}
+			out.push(`외부 서버: ${host}`, "설치 뒤 로그인(인증)이 필요할 수 있어요");
+		}
+		return [...out, "바뀌는 것: ~/.claude.json의 이 프로젝트 항목에 MCP 서버를 더해요"];
+	}
+	const [mgr, , ...rest] = argv, pkg = rest.find((a) => !a.startsWith("-")) ?? "";
+	if (mgr === "brew") {
+		const parts = pkg.split("/");
+		if (parts.length === 3) return [`⚠ 제3자 저장소(${parts[0]}/${parts[1]})를 자동으로 추가해요. 그 저장소의 설치 코드가 이 컴퓨터에서 실행돼요`, ...rest.includes("--cask") ? [CASK] : []];
+		return [rest.includes("--cask") ? CASK : "종류: 명령줄 도구(brew)"];
+	}
+	if (mgr === "pipx") return ["종류: 명령줄 도구(pipx)"];
+	return ["⚠ 패키지의 설치 스크립트(postinstall 등)가 이 컴퓨터에서 실행될 수 있어요"];
+}
+/** 이름이 달라도 @upstash/context7-mcp 패키지를 쓰면 Context7 CVE 규칙을 적용한다. */
+function context7Check(argv) {
+	return argv.map((a) => a.replace(/^--?[\w-]+=/, "").replace(/^npm:/, "")).filter((a) => a !== "context7-mcp" && a.includes("context7-mcp")).map((p) => checkInstall({ id: "context7" }, pinnedVersion([p]))).find((r) => !r.ok) ?? { ok: true };
+}
 // src/domain/allowlist.ts
 var cli = (id, name, category, home) => ({
 	id,
@@ -171,52 +259,6 @@ function agentMarkdown(e, limitTools) {
 		`당신은 ${ROLE_KO[e.role]} ${e.name}입니다.`,
 		""
 	].join("\n");
-}
-// src/domain/guard.ts
-function normalize(path) {
-	const p = path.replace(/\\/g, "/");
-	if (p.startsWith("/") || /^[a-zA-Z]:/.test(p)) throw new Error(`절대 경로는 쓸 수 없습니다: ${path}`);
-	const out = [];
-	for (const seg of p.split("/")) {
-		if (seg === "" || seg === ".") continue;
-		if (seg === "..") {
-			if (!out.pop()) throw new Error(`프로젝트 밖 경로는 쓸 수 없습니다: ${path}`);
-		} else out.push(seg);
-	}
-	return out;
-}
-function assertWritable(path) {
-	const segs = normalize(path).map((s) => s.toLowerCase());
-	const [a, b] = segs;
-	const isEnv = segs.some((s) => s.startsWith(".env") && s !== ".env.example");
-	if (a === ".github" && b === "workflows" || a === "secrets" || isEnv) throw new Error(`쓰기 금지 경로입니다: ${path}`);
-}
-var CONTEXT7_PATCHED_AFTER = [
-	2,
-	1,
-	2
-];
-function checkInstall(tool, version) {
-	if (tool.id !== "context7") return { ok: true };
-	const m = /^[vV]?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+].*)?$/.exec((version ?? "").trim());
-	if (!m) return {
-		ok: false,
-		reason: `Context7 버전을 확인할 수 없어 설치하지 않습니다 (${version || "없음"})`
-	};
-	const v = [
-		m[1],
-		m[2],
-		m[3]
-	].map((x) => Number(x ?? 0));
-	for (let i = 0; i < 3; i++) {
-		const d = v[i] - CONTEXT7_PATCHED_AFTER[i];
-		if (d > 0) return { ok: true };
-		if (d < 0) break;
-	}
-	return {
-		ok: false,
-		reason: `Context7 ${version} 이하는 CVE-2026-75130 취약 버전이라 설치할 수 없습니다 (2.1.3 이상 필요)`
-	};
 }
 // src/domain/signals.ts
 var MSG_ID = /^msg-[0-9a-f-]{36}$/;
@@ -609,7 +651,7 @@ var SETUP = [
 			{
 				id: "template",
 				label: "템플릿으로 시작",
-				detail: "기본 하네스로 바로 시작",
+				detail: "AI 팀이 일하는 규칙 모음(하네스)을 기본값으로 바로 시작",
 				recommended: true
 			},
 			{
@@ -644,11 +686,12 @@ var SETUP = [
 		cards: [{
 			id: "poc",
 			label: "PoC",
-			detail: "최소 기능, 빠르게 확인"
+			detail: "작게 빨리 만들어 확인해요 (처음이면 추천)",
+			recommended: true
 		}, {
 			id: "enterprise",
 			label: "엔터프라이즈",
-			detail: "클린 아키텍처, DDD"
+			detail: "오래 키울 큰 프로젝트용, 구조를 꼼꼼히 나눠요(클린 아키텍처·DDD)"
 		}]
 	},
 	{
@@ -657,12 +700,12 @@ var SETUP = [
 		cards: [{
 			id: "small",
 			label: "작은 구성",
-			detail: "직원 6명",
+			detail: "상주 4명 + 일이 생기면 오는 워커 2명",
 			recommended: true
 		}, {
 			id: "large",
 			label: "큰 구성",
-			detail: "직원 9명, 오퍼레이터 포함"
+			detail: "상주 6명(워커 여럿을 나눠 맡는 오퍼레이터 2명 포함) + 워커 3명"
 		}]
 	},
 	{
@@ -671,12 +714,12 @@ var SETUP = [
 		cards: [{
 			id: "private",
 			label: "개인 비공개 · 브랜치 보호",
-			detail: "PR 체크 통과 + 최신 상태 필수",
+			detail: "검사를 통과한 변경만 main에 합쳐요(브랜치 보호)",
 			recommended: true
 		}, {
 			id: "org",
 			label: "조직 공개 · 머지 큐",
-			detail: "여러 사람이 함께 머지"
+			detail: "여러 사람의 변경을 차례로 합쳐요(머지 큐)"
 		}]
 	},
 	{
@@ -1456,6 +1499,7 @@ var OfficeCore = class {
 			staff: this.withTools(createStaff(teamSize ?? "small"))
 		}));
 		note();
+		if (i + 1 >= SETUP.length) this.note("직원", `시작 설정을 마쳤어요. 직원 ${this.state.staff.length}명이 출근했어요. 워커는 일이 생기면 들어와요.`);
 		return { accepted };
 	}
 	askDecision(input) {
@@ -1792,19 +1836,23 @@ var OfficeCore = class {
 		if (this.state.installed.includes(toolId)) throw new Error("이미 설치되어 있어요");
 		const room = roomId ?? tool.home;
 		this.room(room);
-		const check = checkInstall(tool);
+		const check = checkInstall(tool, this.effects.installVersion?.(tool));
 		if (!check.ok) throw new Error(check.reason);
 		const { argv } = tool.install, cmd = argv.join(" ");
-		if (!tool.custom && ALLOWLIST.some((t) => t.id === tool.id)) return this.pending("도구", `${tool.name} 설치`, [cmd], () => this.install(tool, room));
+		if (!tool.custom && ALLOWLIST.some((t) => t.id === tool.id)) return this.pending("도구", `${tool.name} 설치`, this.installPreview(argv, tool.install.via), () => this.install(tool, room));
 		const p = parseInstall(cmd);
 		const why = !p.ok ? p.reason : p.argv.length !== argv.length || p.argv.some((a, i) => a !== argv[i]) ? "명령 모양이 바뀌었어요" : "";
 		if (why) throw new Error(`팀 파일에 적힌 명령이 검사를 통과하지 못했어요: ${why}`);
-		return this.pending("도구", `${tool.name} 설치`, [cmd], () => this.install(tool, room), "허용 목록에 없는 도구예요(팀 파일에 적힌 명령). 명령을 꼭 확인하세요", true);
+		const c7 = context7Check(argv);
+		if (!c7.ok) throw new Error(c7.reason);
+		return this.pending("도구", `${tool.name} 설치`, this.installPreview(argv, tool.install.via), () => this.install(tool, room), "허용 목록에 없는 도구예요(팀 파일에 적힌 명령). 명령을 꼭 확인하세요", true);
 	}
 	async requestCustomInstall(command) {
 		const p = parseInstall(command);
 		if (!p.ok) throw new Error(p.reason);
 		if (this.state.tools.some((t) => t.id === p.name || t.install.via === "cli" && t.install.argv.at(-1) === p.name)) throw new Error(`${p.name}은(는) 이미 있는 도구예요`);
+		const c7 = context7Check(p.argv);
+		if (!c7.ok) throw new Error(c7.reason);
 		const tool = {
 			id: p.name,
 			name: p.name,
@@ -1817,7 +1865,16 @@ var OfficeCore = class {
 			pkg: p.pkg,
 			home: "ceo"
 		};
-		return this.pending("도구", `${p.name} 직접 설치`, [p.argv.join(" ")], () => this.install(tool, tool.home), "허용 목록에 없는 도구예요. 명령을 꼭 확인하세요");
+		return this.pending("도구", `${p.name} 직접 설치`, this.installPreview(p.argv, p.type), () => this.install(tool, tool.home), "허용 목록에 없는 도구예요. 명령을 꼭 확인하세요");
+	}
+	/** 첫 줄은 명령 그대로, 뒤에 위험·바뀌는 것, MCP면 받는 직원 */
+	installPreview(argv, via) {
+		const names = via === "mcp" ? this.state.staff.filter((e) => limits(e, this.state)).map((e) => e.name) : [];
+		return [
+			argv.join(" "),
+			...installRisks(argv, via),
+			...names.length ? [`이 도구를 쓸 수 있게 되는 직원: ${names.join(", ")} (직원 창에서 뺄 수 있어요)`] : []
+		];
 	}
 	denyPreview(tool, op) {
 		return [".claude/settings.local.json", ...denyRules(tool).map((r) => `permissions.deny ${op} "${r}"`)];
@@ -2236,7 +2293,7 @@ async function startServer(opts) {
 		if (method === "GET" && pathname === "/" && url.searchParams.has("code")) {
 			if (!redeem(url.searchParams.get("code"))) {
 				if (cookieOk(req)) return send(res, 302, "", "text/plain; charset=utf-8", { Location: "/" });
-				return forbid(res, "코드가 맞지 않거나 만료됐어요.");
+				return forbid(res, "코드가 맞지 않거나 만료됐어요. 터미널에서 /harness-office:open을 다시 실행해 새 주소로 열어 주세요.");
 			}
 			return send(res, 302, "", "text/plain; charset=utf-8", {
 				Location: "/",
@@ -2896,6 +2953,7 @@ function nodeEffects(root, runner) {
 		trustRuntime: (rt) => addTrusted(root, rt),
 		inspectGemini: () => scanGemini(root),
 		trustGemini: (fp) => setGeminiTrust(root, fp),
+		installVersion: (t) => pinnedVersion(t.install.argv),
 		async mcpStatus(id) {
 			const r = await runner.run([
 				"claude",

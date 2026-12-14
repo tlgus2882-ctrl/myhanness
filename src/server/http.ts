@@ -131,7 +131,7 @@ export async function startServer(opts: {
     if (method === 'GET' && pathname === '/' && url.searchParams.has('code')) {
       if (!redeem(url.searchParams.get('code')!)) {
         if (cookieOk(req)) return send(res, 302, '', 'text/plain; charset=utf-8', { Location: '/' }); // 이미 열려 있는 탭은 그냥 보낸다
-        return forbid(res, '코드가 맞지 않거나 만료됐어요.');
+        return forbid(res, '코드가 맞지 않거나 만료됐어요. 터미널에서 /harness-office:open을 다시 실행해 새 주소로 열어 주세요.');
       }
       return send(res, 302, '', 'text/plain; charset=utf-8', {
         Location: '/', 'Set-Cookie': `office_token=${token}; HttpOnly; SameSite=Strict; Path=/`,

@@ -1,3 +1,4 @@
+import { context7Check, installRisks } from '../domain/installRisks';
 import type { Effects } from './effects';
 import type { OfficeApi, OfficeState, Pending } from './OfficeApi';
 import { ALLOWLIST } from '../domain/allowlist';
@@ -197,6 +198,7 @@ export class OfficeCore implements OfficeApi {
     if (i + 1 < SETUP.length) this.set({ teamSize, decisions: [...rest(), setupDecision(i + 1)], setupStep: i + 1 });
     else await this.commit(() => ({ teamSize, decisions: rest(), setupStep: null, progress: 0, staff: this.withTools(createStaff(teamSize ?? 'small')) }));
     note();
+    if (i + 1 >= SETUP.length) this.note('직원', `시작 설정을 마쳤어요. 직원 ${this.state.staff.length}명이 출근했어요. 워커는 일이 생기면 들어와요.`);
     return { accepted };
   }
   askDecision(input: AskInput): string {
@@ -420,15 +422,17 @@ export class OfficeCore implements OfficeApi {
     if (this.state.installed.includes(toolId)) throw new Error('이미 설치되어 있어요');
     const room = roomId ?? tool.home;
     this.room(room);
-    const check = checkInstall(tool); // 버전 입력이 없으면 context7은 여기서 거부된다
+    const check = checkInstall(tool, this.effects.installVersion?.(tool)); // 고정 버전을 읽는 길이 없으면 context7은 여기서 거부된다
     if (!check.ok) throw new Error(check.reason);
     const { argv } = tool.install, cmd = argv.join(' ');
-    if (!tool.custom && ALLOWLIST.some(t => t.id === tool.id)) return this.pending('도구', `${tool.name} 설치`, [cmd], () => this.install(tool, room));
+    if (!tool.custom && ALLOWLIST.some(t => t.id === tool.id)) return this.pending('도구', `${tool.name} 설치`, this.installPreview(argv, tool.install.via), () => this.install(tool, room));
     // 팀 파일에서 읽은 직접 추가 도구는 믿지 않고 설치 때 다시 검사한다
     const p = parseInstall(cmd);
     const why = !p.ok ? p.reason : p.argv.length !== argv.length || p.argv.some((a, i) => a !== argv[i]) ? '명령 모양이 바뀌었어요' : '';
     if (why) throw new Error(`팀 파일에 적힌 명령이 검사를 통과하지 못했어요: ${why}`);
-    return this.pending('도구', `${tool.name} 설치`, [cmd], () => this.install(tool, room),
+    const c7 = context7Check(argv);
+    if (!c7.ok) throw new Error(c7.reason);
+    return this.pending('도구', `${tool.name} 설치`, this.installPreview(argv, tool.install.via), () => this.install(tool, room),
       '허용 목록에 없는 도구예요(팀 파일에 적힌 명령). 명령을 꼭 확인하세요', true);
   }
   async requestCustomInstall(command: string) {
@@ -437,12 +441,19 @@ export class OfficeCore implements OfficeApi {
     if (this.state.tools.some(t => t.id === p.name || (t.install.via === 'cli' && t.install.argv.at(-1) === p.name))) {
       throw new Error(`${p.name}은(는) 이미 있는 도구예요`);
     }
+    const c7 = context7Check(p.argv);
+    if (!c7.ok) throw new Error(c7.reason);
     const tool: ToolEntry = {
       id: p.name, name: p.name, category: 'other', install: { via: p.type, argv: p.argv }, custom: true, pkg: p.pkg,
       home: 'ceo',
     };
-    return this.pending('도구', `${p.name} 직접 설치`, [p.argv.join(' ')], () => this.install(tool, tool.home),
+    return this.pending('도구', `${p.name} 직접 설치`, this.installPreview(p.argv, p.type), () => this.install(tool, tool.home),
       '허용 목록에 없는 도구예요. 명령을 꼭 확인하세요');
+  }
+  /** 첫 줄은 명령 그대로, 뒤에 위험·바뀌는 것, MCP면 받는 직원 */
+  private installPreview(argv: string[], via: 'cli' | 'mcp') {
+    const names = via === 'mcp' ? this.state.staff.filter(e => limits(e, this.state)).map(e => e.name) : [];
+    return [argv.join(' '), ...installRisks(argv, via), ...(names.length ? [`이 도구를 쓸 수 있게 되는 직원: ${names.join(', ')} (직원 창에서 뺄 수 있어요)`] : [])];
   }
   private denyPreview(tool: ToolEntry, op: '+=' | '-=') {
     return ['.claude/settings.local.json', ...denyRules(tool).map(r => `permissions.deny ${op} "${r}"`)]; // bins를 모르면 여기서 reject
