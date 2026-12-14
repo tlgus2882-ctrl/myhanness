@@ -29,6 +29,7 @@ export function installRisks(argv: string[], via: 'cli' | 'mcp'): string[] {
 
 /** 이름이 달라도 @upstash/context7-mcp 패키지를 쓰면 Context7 CVE 규칙을 적용한다. */
 export function context7Check(argv: string[]): { ok: true } | { ok: false; reason: string } {
-  const pkg = argv.filter(a => !a.startsWith('-')).find(a => a.startsWith('@upstash/context7-mcp'));
-  return pkg ? checkInstall({ id: 'context7' } as ToolEntry, pinnedVersion([pkg])) : { ok: true };
+  const bad = argv.map(a => a.replace(/^--?[\w-]+=/, '')).filter(a => a.startsWith('@upstash/context7-mcp'))
+    .map(p => checkInstall({ id: 'context7' } as ToolEntry, pinnedVersion([p]))).find(r => !r.ok);
+  return bad ?? { ok: true };
 }
