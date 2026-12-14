@@ -1756,7 +1756,8 @@ var OfficeCore = class {
 			}, at = (/* @__PURE__ */ new Date()).toISOString();
 			this.set({
 				usage,
-				usageAt: at
+				usageAt: at,
+				...s.context !== null && { contextAt: at }
 			}, false);
 			if (prev.fiveHour !== s.fiveHour || prev.weekly !== s.weekly || prev.context !== s.context) this.effects.saveUsage?.(usage, at).catch((e) => this.note("도구", `사용량을 저장하지 못했어요: ${e.message}`, false));
 		} else if (s.kind === "context") {
