@@ -445,12 +445,12 @@ var INPUT_KEYS = [
 	"description"
 ];
 var isObj = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
-var pct = (v) => v === null || typeof v === "number" && v >= 0 && v <= 100;
+var pct$1 = (v) => v === null || typeof v === "number" && v >= 0 && v <= 100;
 function parseSignal(x) {
 	if (!isObj(x)) return null;
 	if (x.kind === "usage") {
 		const { fiveHour, weekly, context } = x;
-		return pct(fiveHour) && pct(weekly) && pct(context) ? {
+		return pct$1(fiveHour) && pct$1(weekly) && pct$1(context) ? {
 			kind: "usage",
 			fiveHour,
 			weekly,
@@ -805,6 +805,23 @@ function setupDecision(step) {
 }
 function teamSizeFromText(text) {
 	return /큰|크게|large/i.test(text) ? "large" : "small";
+}
+function legacySetupDecision(size) {
+	return createDecision({
+		id: "legacy-setup",
+		question: `이전 하네스 설정(${size === "large" ? "큰" : "작은"} 구성)으로 시작 설정을 건너뛰었어요`,
+		cards: [{
+			id: "keep",
+			label: "그대로 쓰기"
+		}, {
+			id: "redo",
+			label: "시작 설정 다시 하기",
+			detail: "질문 6개를 처음부터 답해요. 지금 직원은 다시 만들어져요"
+		}],
+		risky: false,
+		source: "app",
+		legacySetup: true
+	});
 }
 // src/domain/tools.ts
 function toolState(id, installed, disconnected) {
@@ -1474,6 +1491,23 @@ var OfficeCore = class {
 			note();
 			return { accepted };
 		}
+		if (d.legacySetup) {
+			if (decision.answer.cardId === "redo") {
+				const { teamSize, staff, setupStep, decisions, progress } = initialState({});
+				this.setupAnswers = {};
+				await this.commit(() => ({
+					teamSize,
+					staff: this.withTools(staff),
+					setupStep,
+					decisions: [...rest(), ...decisions],
+					progress
+				}), async () => {
+					for (const e of this.state.staff.filter((x) => x.role !== "coordinator" && this.limits(x))) await this.effects.removeAgent(e);
+				});
+			} else this.set({ decisions: rest() });
+			note();
+			return { accepted };
+		}
 		const i = SETUP.findIndex((s) => `setup-${s.id}` === id);
 		if (i < 0) {
 			this.set({ decisions: rest() });
@@ -1709,12 +1743,18 @@ var OfficeCore = class {
 	}
 	/** 훅·사용량·전달됨 신호. 저장하지 않는다 */
 	signal(s) {
-		if (s.kind === "usage") this.set({ usage: {
-			fiveHour: s.fiveHour,
-			weekly: s.weekly,
-			context: s.context
-		} }, false);
-		else if (s.kind === "delivered") {
+		if (s.kind === "usage") {
+			const prev = this.state.usage, usage = {
+				fiveHour: s.fiveHour,
+				weekly: s.weekly,
+				context: s.context
+			}, at = (/* @__PURE__ */ new Date()).toISOString();
+			this.set({
+				usage,
+				usageAt: at
+			}, false);
+			if (prev.fiveHour !== s.fiveHour || prev.weekly !== s.weekly || prev.context !== s.context) this.effects.saveUsage?.(usage, at).catch((e) => this.note("도구", `사용량을 저장하지 못했어요: ${e.message}`, false));
+		} else if (s.kind === "delivered") {
 			let left = "count" in s ? s.count : 0;
 			const hit = (e) => "ids" in s ? !!e.id && s.ids.includes(e.id) : e.waiting === true && left-- > 0;
 			this.set({ log: this.state.log.map((e) => hit(e) ? {
@@ -2502,6 +2542,27 @@ function parseLocalFile(text) {
 		disconnected: strs
 	});
 }
+// src/domain/usage.ts
+var USAGE_FILE = ".claude/harness-office/usage.json";
+var pct = (v) => v === null || typeof v === "number" && v >= 0 && v <= 100;
+/** 깨졌거나 모양이 틀리면 null */
+function parseUsageFile(text) {
+	try {
+		const j = JSON.parse(text);
+		if (j?.version !== 1 || !pct(j.fiveHour) || !pct(j.weekly) || !pct(j.context)) return null;
+		if (j.at !== null && typeof j.at !== "string") return null;
+		return {
+			usage: {
+				fiveHour: j.fiveHour,
+				weekly: j.weekly,
+				context: j.context
+			},
+			at: j.at
+		};
+	} catch {
+		return null;
+	}
+}
 // src/server/trustFile.ts
 var defaultPath = () => join(homedir(), ".harness-office", "trust.json");
 var trustPath = () => {
@@ -2617,6 +2678,17 @@ var installedOn = async (tools, root, runner) => {
 		};
 	}))).filter((f) => f.ok);
 };
+var usageOf = (text) => {
+	const p = parseUsageFile(text ?? "");
+	return p ? {
+		usage: p.usage,
+		usageAt: p.at
+	} : { usage: {
+		fiveHour: null,
+		weekly: null,
+		context: null
+	} };
+};
 var CATEGORIES = [
 	"docs",
 	"chat",
@@ -2697,11 +2769,7 @@ async function loadState(root, runner) {
 		installed,
 		needsAuth,
 		disconnected: (local?.disconnected ?? []).filter(real),
-		usage: {
-			fiveHour: null,
-			weekly: null,
-			context: null
-		},
+		...usageOf(await files.read(USAGE_FILE)),
 		placements: team ? team.placements.filter((p) => real(p.toolId)) : base.placements.filter((p) => installed.includes(p.toolId))
 	};
 	if (team) Object.assign(state, {
@@ -2720,6 +2788,7 @@ async function loadState(root, runner) {
 			working: false
 		}))
 	});
+	if (legacy) state.decisions = [legacySetupDecision(legacy)];
 	return {
 		state,
 		setupAnswers: team?.setupAnswers ?? {},
@@ -2950,6 +3019,11 @@ function nodeEffects(root, runner) {
 			await files.write(TEAM_FILE, json(team));
 			await files.write(LOCAL_FILE, json(local));
 		},
+		saveUsage: (u, at) => files.write(USAGE_FILE, json({
+			version: 1,
+			...u,
+			at
+		})),
 		trustRuntime: (rt) => addTrusted(root, rt),
 		inspectGemini: () => scanGemini(root),
 		trustGemini: (fp) => setGeminiTrust(root, fp),
