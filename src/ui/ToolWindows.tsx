@@ -71,7 +71,7 @@ export function ToolStateWindow({ api, state, toolId, action, onClose }: Ctx & {
   return <RequestWindow api={api} title={`${nameOf(state, toolId)} ${label}`} label={label} onClose={onClose} request={() => api[fn](toolId)} />;
 }
 
-export function FurnitureWindow({ api, state, placementId, open, onClose }: Ctx & { placementId: string; open: (w: { kind: 'toolState'; toolId: string; action: 'disconnect' | 'reconnect' | 'delete' }) => void }) {
+export function FurnitureWindow({ api, state, placementId, open, onClose, left }: Ctx & { left?: boolean; placementId: string; open: (w: { kind: 'toolState'; toolId: string; action: 'disconnect' | 'reconnect' | 'delete' }) => void }) {
   const pl = state.placements.find(p => p.id === placementId);
   const [lines, setLines] = useState<string[]>([]);
   const toolId = pl?.toolId, level = state.displayLevel;
@@ -88,7 +88,7 @@ export function FurnitureWindow({ api, state, placementId, open, onClose }: Ctx 
   const name = nameOf(state, pl.toolId), room = state.rooms.find(r => r.id === pl.room)?.name ?? pl.room;
   const go = (action: 'disconnect' | 'reconnect' | 'delete') => open({ kind: 'toolState', toolId: pl.toolId, action });
   return (
-    <Window title={`🪑 ${name} · ${room}`} onClose={onClose}>
+    <Window title={`🪑 ${name} · ${room}`} onClose={onClose} left={left}>
       <p>지금: {on && auth ? '인증 필요' : on ? '연결됨' : '연결 안 됨'}</p>
       {on && auth && <>
         <p className="note">Claude Code에서 /mcp를 열어 로그인하세요</p>

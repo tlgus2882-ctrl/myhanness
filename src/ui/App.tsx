@@ -43,7 +43,7 @@ export function App({ api }: { api: OfficeApi }) {
       {openWindow?.kind === 'inbox' ? <InboxWindow api={api} state={state} onClose={close} open={openW} />
         : openWindow?.kind === 'log' ? <LogWindow state={state} onClose={close} />
         : openWindow?.kind === 'statusLine' ? <StatusLineWindow api={api} onClose={close} />
-        : openWindow?.kind === 'room' && win ? <RoomWindow {...ctx} roomId={openWindow.roomId} setSelected={setSelectedRoom} openTools={() => setTab('도구')} />
+        : openWindow?.kind === 'room' && win ? <RoomWindow {...ctx} left={openWindow.left} roomId={openWindow.roomId} setSelected={setSelectedRoom} openTools={() => setTab('도구')} />
         : openWindow?.kind === 'addRoom' ? <AddRoom {...ctx} />
         : openWindow?.kind === 'removeRooms' ? <RemoveRooms {...ctx} />
         : openWindow?.kind === 'addEmployee' ? <AddEmployee {...ctx} />
@@ -52,7 +52,7 @@ export function App({ api }: { api: OfficeApi }) {
         : openWindow?.kind === 'addRuntime' ? <AddRuntime {...ctx} />
         : openWindow?.kind === 'trustGemini' ? <TrustGeminiWindow {...ctx} />
         : openWindow?.kind === 'trustRuntime' ? <TrustRuntimeWindow key={openWindow.name} {...ctx} name={openWindow.name} />
-        : openWindow?.kind === 'furniture' && win ? <FurnitureWindow key={openWindow.placementId} {...ctx} placementId={openWindow.placementId} open={openW} />
+        : openWindow?.kind === 'furniture' && win ? <FurnitureWindow key={openWindow.placementId} {...ctx} left={openWindow.left} placementId={openWindow.placementId} open={openW} />
         : openWindow?.kind === 'install' ? <InstallWindow key={openWindow.toolId} {...ctx} toolId={openWindow.toolId} selectedRoom={selectedRoom} />
         : openWindow?.kind === 'toolState' ? <ToolStateWindow key={`${openWindow.toolId}:${openWindow.action}`} {...ctx} toolId={openWindow.toolId} action={openWindow.action} />
         : openWindow?.kind === 'customTool' ? <CustomToolWindow key={openWindow.request ?? ''} api={api} request={openWindow.request} onClose={close} />
