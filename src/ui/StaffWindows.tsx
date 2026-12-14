@@ -90,7 +90,7 @@ export function EmployeeWindow({ api, state, employeeId, open, onClose }: { api:
         </select></div>
       {err && <p role="alert" className="note">{err}</p>}
       <section aria-label="쓸 수 있는 도구 (MCP·CLI)"><b>쓸 수 있는 도구 (MCP·CLI)</b>
-        <p className="note">모든 직원은 기본으로 Read·Grep·Glob·Bash를 써요(리뷰어 포함). 코드 직원은 Edit·Write도 써요</p>
+        {!noLimit && <p className="note">모든 직원은 기본으로 Read·Grep·Glob·Bash를 써요(리뷰어 포함). 코드 직원은 Edit·Write도 써요</p>}
         <p>연결됨</p>
         {noLimit && <p className="note">{e.tool}는 직원별 도구 제한을 지원하지 않아요</p>}
         {group('connected').map(t => t.install.via === 'mcp'
