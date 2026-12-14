@@ -33,10 +33,11 @@ export function InboxWindow({ api, state, onClose, open }: Props) {
               {c.detail && <span className="detail">{c.detail}</span>}
             </button>
           ))}
-          <div className="field">
+          {/* 예전 카드는 글로 답해도 유지로 처리돼 답이 무시되니 입력칸을 숨긴다 */}
+          {!d.legacySetup && <div className="field">
             <input aria-label="직접 답하기" value={text} onChange={e => setText(e.target.value)} />
             <button disabled={busy || !text.trim()} onClick={() => run(() => api.answerText(d.id, text.trim()))}>답 적기</button>
-          </div>
+          </div>}
         </div>
       )}
     </Window>

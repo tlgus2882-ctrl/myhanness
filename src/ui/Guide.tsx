@@ -34,7 +34,7 @@ export function unionRect(rs: DOMRect[]): DOMRect | undefined {
   return new DOMRect(l, t, r - l, b - t);
 }
 
-export function GuideStep({ i, tour, onNext, onDone, zoom, setupDone }: { i: number; tour: boolean; onNext: () => void; onDone: () => void; zoom?: number; setupDone?: boolean }) {
+export function GuideStep({ i, tour, onNext, onDone, zoom, pan, setupDone }: { i: number; tour: boolean; onNext: () => void; onDone: () => void; zoom?: number; pan?: readonly number[]; setupDone?: boolean }) {
   const s = STEPS[i];
   const text = i === 0 && setupDone ? s.text.replace(SETUP_LEAD, '') : s.text;
   const [rect, setRect] = useState<DOMRect>();
@@ -45,7 +45,7 @@ export function GuideStep({ i, tour, onNext, onDone, zoom, setupDone }: { i: num
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
     return () => { window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); };
-  }, [s.target, zoom]);
+  }, [s.target, zoom, pan]);
   useEffect(() => { primary.current?.focus(); }, []);
   useEscape(onDone, 3);
   const last = i === STEPS.length - 1;

@@ -8,6 +8,7 @@ import { CELL, Item, Sprite } from './Sprite';
 import type { WindowSpec } from './windows';
 
 interface Props {
+  onPan?: (pan: P) => void;
   state: OfficeState; api: OfficeApi; zoom: number; setZoom: (z: number) => void; speed: number;
   selectedRoom: string | null; setSelectedRoom: (id: string | null) => void; open: (w: WindowSpec) => void;
 }
@@ -19,11 +20,12 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 /** 오른쪽 절반에서 누르면 창을 왼쪽에 띄워 누른 곳을 가리지 않는다 */
 const onRight = (e: { clientX: number }) => e.clientX > window.innerWidth / 2;
 
-export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, setSelectedRoom, open }: Props) {
+export function OfficeView({ state, api, zoom, setZoom, onPan, speed, selectedRoom, setSelectedRoom, open }: Props) {
   const lay = useMemo(() => layoutRooms(state.rooms), [state.rooms]);
   const { rects, corridor } = lay, mid = corridor.y + corridor.h / 2;
   const box = useRef<HTMLDivElement>(null);
   const [pan, setPan] = useState<P>([0, 0]);
+  useEffect(() => { onPan?.(pan); }, [pan, onPan]); // 가이드 스포트라이트가 이동을 따라가게
   const zoomRef = useRef(zoom); zoomRef.current = zoom;
   const viaTab = useRef(false); // 마지막 입력이 Tab 키면 키보드 사용자: 스페이스바는 포커스된 조작 요소를 누른다(다시 그려져도 유지)
 
@@ -62,7 +64,7 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
     if (e.leaving) return [r.door, doorY(r)];
     return e.at === e.home ? deskP(e, r) : seatIn(r, byAt(e.at!).indexOf(e));
   };
-  const { leavers, gone } = useLeavers(state.staff);
+  const { leavers, gone } = useLeavers(state.staff, rects);
   const desked = state.staff.filter(e => e.home && rects[e.home]);
   const nameOf = (id: string) => state.tools.find(t => t.id === id)?.name ?? id;
 
