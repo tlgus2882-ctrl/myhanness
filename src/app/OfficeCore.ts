@@ -342,7 +342,7 @@ export class OfficeCore implements OfficeApi {
   signal(s: Signal) {
     if (s.kind === 'usage') {
       const prev = this.state.usage, usage = { fiveHour: s.fiveHour, weekly: s.weekly, context: s.context }, at = new Date().toISOString();
-      this.set({ usage, usageAt: at }, false);
+      this.set({ usage, usageAt: at, ...(s.context !== null && { contextAt: at }) }, false);
       if (prev.fiveHour !== s.fiveHour || prev.weekly !== s.weekly || prev.context !== s.context) {
         this.effects.saveUsage?.(usage, at).catch(e => this.note('도구', `사용량을 저장하지 못했어요: ${(e as Error).message}`, false));
       }

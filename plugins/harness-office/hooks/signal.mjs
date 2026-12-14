@@ -40,9 +40,9 @@ function contextFromTranscript(path) {
   if (typeof path !== 'string' || !path) return null;
   let text;
   try {
-    const fd = openSync(path, 'r'), size = fstatSync(fd).size, n = Math.min(size, 4_000_000), buf = Buffer.alloc(n);
-    readSync(fd, buf, 0, n, size - n); closeSync(fd);
-    text = buf.toString('utf8');
+    if (!lstatSync(path).isFile()) return null; // FIFO 같은 특수 파일에서 멈추지 않게
+    const fd = openSync(path, 'r');
+    try { const size = fstatSync(fd).size, n = Math.min(size, 4_000_000), buf = Buffer.alloc(n); readSync(fd, buf, 0, n, size - n); text = buf.toString('utf8'); } finally { closeSync(fd); }
   } catch { return null; }
   let last = null, max = 0;
   for (const l of text.split('\n')) {
@@ -50,9 +50,9 @@ function contextFromTranscript(path) {
     try { o = JSON.parse(l); } catch { continue; }
     const u = o?.message?.usage;
     if (!u) continue;
-    const t = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+    const n = (v) => (typeof v === 'number' && v > 0 ? v : 0), t = n(u.input_tokens) + n(u.cache_creation_input_tokens) + n(u.cache_read_input_tokens);
     max = Math.max(max, t);
-    if (o.type === 'assistant') last = t;
+    if (o.type === 'assistant' && t > 0) last = t; // 0은 Claude Code가 남기는 오류 메시지
   }
   if (last === null) return null;
   return Math.min(100, Math.round((last / (max > 200_000 ? 1_000_000 : 200_000)) * 100));
@@ -78,7 +78,7 @@ try {
   const sig = { kind: 'hook', event, session: hook.session_id, agentId: str(hook.agent_id), agentType: str(hook.agent_type), tool: str(hook.tool_name), input: Object.keys(input).length ? input : undefined };
   const sent = post(sig).catch((e) => { if (event === 'UserPromptSubmit' && e?.cause?.code === 'ECONNREFUSED') try { autostart(); } catch { /* 못 띄워도 그대로 */ } }); // 서버가 멎어도 전체가 약 1초로 끝나게 두 요청을 겹쳐 보낸다
   let delivered, ctxSent;
-  if (event === 'Stop') { const c = contextFromTranscript(hook.transcript_path); if (c !== null) ctxSent = sent.then(() => post({ kind: 'context', context: c })).catch(() => {}); }
+  if (event === 'Stop') { const c = contextFromTranscript(hook.transcript_path); if (c !== null) ctxSent = post({ kind: 'context', context: c }).catch(() => {}); } // 겹쳐 보내 서버가 멎어도 약 1초
 
   if (event === 'Stop' || event === 'UserPromptSubmit') {
     const lines = await takeInbox();
