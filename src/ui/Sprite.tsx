@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { clampIn, type Rect } from '../domain/rooms';
 import { ACTIVITY_ICON, ROLE_KO, type Activity, type Employee } from '../domain/team';
 import { useWalk } from './useWalk';
@@ -32,11 +32,13 @@ export function Item({ p, rect, zoom, className, label, onClick, onDrop, childre
   );
 }
 
-export function Sprite({ e, p, rects, mid, speed, level, onClick }: { e: Employee; p: P; rects: Record<string, Rect>; mid: number; speed: number; level: 1 | 2 | 3; onClick: () => void }) {
+export function Sprite({ e, p, rects, mid, speed, level, onClick, onGone }: { e: Employee; p: P; rects: Record<string, Rect>; mid: number; speed: number; level: 1 | 2 | 3; onClick?: () => void; onGone?: () => void }) {
   const { pos, done } = useWalk(e.at, p, rects, mid, speed);
-  if (e.leaving && done) return null; // 문 밖으로 나간 뒤 사라진다
+  const out = !!e.leaving && done;
+  useEffect(() => { if (out) onGone?.(); }, [out]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (out) return null; // 문 밖으로 나간 뒤 사라진다
   return (
-    <button data-testid="employee" className={`sprite ${e.role}`} aria-label={`${e.name}, ${ROLE_KO[e.role]}, ${e.status}`} style={at(pos)} onClick={onClick}>
+    <button data-testid="employee" className={`sprite ${e.role}`} aria-label={`${e.name}, ${ROLE_KO[e.role]}, ${e.status}`} style={at(pos)} onClick={onClick} disabled={!onClick}>
       {e.activity && (level > 1 || ISSUE_EVENTS.includes(e.activity)) && <span className="icon">{ACTIVITY_ICON[e.activity]}</span>}
       <span className="bubble">{e.status}</span>
       <span className="body" />

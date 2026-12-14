@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OfficeApi, OfficeState } from '../app/OfficeApi';
 import { clampIn, layoutRooms, seatIn, ROOM_HINT, type Rect } from '../domain/rooms';
 import { toolState } from '../domain/tools';
+import { useLeavers } from './useLeavers';
 import { CELL, Item, Sprite } from './Sprite';
 import type { WindowSpec } from './windows';
 
@@ -61,6 +62,7 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
     if (e.leaving) return [r.door, doorY(r)];
     return e.at === e.home ? deskP(e, r) : seatIn(r, byAt(e.at!).indexOf(e));
   };
+  const { leavers, gone } = useLeavers(state.staff);
   const desked = state.staff.filter(e => e.home && rects[e.home]);
   const nameOf = (id: string) => state.tools.find(t => t.id === id)?.name ?? id;
 
@@ -101,8 +103,9 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
             </Item>
           );
         })}
-        {state.staff.filter(e => e.at && rects[e.at]).map(e => (
-          <Sprite key={e.id} e={e} p={stand(e)} rects={rects} mid={mid} speed={speed} level={state.displayLevel} onClick={() => open({ kind: 'employee', employeeId: e.id })} />
+        {[...state.staff, ...leavers].filter(e => e.at && rects[e.at]).map(e => (
+          <Sprite key={e.id} e={e} p={stand(e)} rects={rects} mid={mid} speed={speed} level={state.displayLevel}
+            onClick={leavers.includes(e) ? undefined : () => open({ kind: 'employee', employeeId: e.id })} onGone={() => gone(e.id)} />
         ))}
       </div>
     </div>
