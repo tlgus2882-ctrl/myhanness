@@ -15,6 +15,7 @@ input::placeholder, textarea::placeholder { color: #6b6b6b; }
 .meter { color: #f2f2f2; background: #1f2129; border-radius: 12px; padding: 2px 8px; }
 .meter.warn { color: #ffd34d; }
 .meter.bad { color: #ff9b9b; }
+.meter.stale { opacity: .5; }
 .stages { display: flex; gap: 3px; }
 .stages span { padding: 2px 8px; border-radius: 10px; background: #3c4152; color: #d0d3de; font-size: 12px; }
 .stages span.now { background: #1f5fc9; color: #ffffff; }

@@ -11,7 +11,7 @@ export interface OfficeState {
   teamSize: TeamSize | null; rooms: Room[]; staff: Employee[];
   tools: ToolEntry[]; installed: string[]; disconnected: string[]; needsAuth: string[]; /* 저장하지 않는다 */ placements: Placement[];
   runtimes: Runtime[]; trustedRuntimes: { name: string; argv: string[] }[]; /* 이 컴퓨터에서 승인한 것. 저장하지 않는다 */ trustedGemini: string | null; /* 승인한 Gemini 설정 지문. 저장하지 않는다 */ decisions: Decision[]; setupStep: number | null; // null = 끝남
-  stage: string; stages: string[]; progress: number | null; usage: Usage; usageAt?: string | null; /* 사용량을 받은 시각(ISO) */
+  stage: string; stages: string[]; progress: number | null; usage: Usage; usageAt?: string | null; /* 사용량을 받은 시각(ISO) */ contextAt?: string | null; /* 컨텍스트만 따로 받은 시각 */
   displayLevel: 1 | 2 | 3; availableLevels: (1 | 2 | 3)[]; log: LogEntry[];
 }
 /**

@@ -347,6 +347,11 @@ export class OfficeCore implements OfficeApi {
         this.effects.saveUsage?.(usage, at).catch(e => this.note('도구', `사용량을 저장하지 못했어요: ${(e as Error).message}`, false));
       }
     }
+    else if (s.kind === 'context') {
+      const prev = this.state.usage, usage = { ...prev, context: s.context };
+      this.set({ usage, contextAt: new Date().toISOString() }, false);
+      if (prev.context !== s.context) this.effects.saveUsage?.(usage, this.state.usageAt ?? null).catch(e => this.note('도구', `사용량을 저장하지 못했어요: ${(e as Error).message}`, false));
+    }
     else if (s.kind === 'delivered') {
       let left = 'count' in s ? s.count : 0; // count: 편지함 순서(FIFO)대로 가장 오래된 대기 중 말부터
       const hit = (e: LogEntry) => ('ids' in s ? !!e.id && s.ids.includes(e.id) : e.waiting === true && left-- > 0);
