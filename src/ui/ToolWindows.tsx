@@ -37,13 +37,14 @@ function PendingConfirm({ p, ...rest }: { p: Pending; label: string; run: () => 
 }
 
 /** 요청(request)을 열 때 한 번 보내고, 미리보기를 보여 준 뒤 확인하면 approve 한다. */
-export function RequestWindow({ api, title, request, label, onClose }: { api: OfficeApi; title: string; request: () => Promise<Pending>; label: string; onClose: () => void }) {
+export function RequestWindow({ api, title, request, label, onClose, intro }: { api: OfficeApi; title: string; request: () => Promise<Pending>; label: string; onClose: () => void; intro?: React.ReactNode }) {
   const [p, setP] = useState<Pending | null>(null);
   const [err, setErr] = useState('');
   const req = useRef(request); req.current = request;
   useEffect(() => { let live = true; req.current().then(x => live && setP(x), e => live && setErr(msg(e))); return () => { live = false; }; }, []);
   return (
     <Window title={title} onClose={onClose} focusKey={p?.approvalId ?? err} focusDialog={!!(p || err)}>
+      {intro}
       {p && <PendingView p={p} />}
       {err && <p role="alert" className="note">{err}</p>}
       {p ? <PendingConfirm key={p.approvalId} p={p} label={label} run={() => api.approve(p.approvalId)} onClose={onClose} retry={async () => setP(await req.current())} />
@@ -55,7 +56,8 @@ export function RequestWindow({ api, title, request, label, onClose }: { api: Of
 const nameOf = (s: OfficeState, id: string) => s.tools.find(t => t.id === id)?.name ?? id;
 
 export function InstallWindow({ api, state, toolId, selectedRoom, onClose }: Ctx & { toolId: string; selectedRoom: string | null }) {
-  return <RequestWindow api={api} title={`${nameOf(state, toolId)} 설치`} label="실행" onClose={onClose} request={() => api.requestInstall(toolId, selectedRoom ?? undefined)} />;
+  const room = selectedRoom && (state.rooms.find(r => r.id === selectedRoom)?.name ?? selectedRoom);
+  return <RequestWindow api={api} title={`${nameOf(state, toolId)} 설치`} label="실행" onClose={onClose} intro={room && <p className="note">놓을 방: {room} (창을 연 뒤 고른 방은 반영되지 않아요)</p>} request={() => api.requestInstall(toolId, selectedRoom ?? undefined)} />;
 }
 
 export function TrustGeminiWindow({ api, onClose }: Ctx) {
@@ -79,6 +81,7 @@ export function FurnitureWindow({ api, state, placementId, open, onClose, left }
   const [busy, setBusy] = useState(false);
   const [bin, setBin] = useState('');
   const [binErr, setBinErr] = useState('');
+  const [unplaceErr, setUnplaceErr] = useState('');
   const [rechecking, setRechecking] = useState(false);
   const [recheckErr, setRecheckErr] = useState(false);
   if (!pl) return null;
@@ -105,10 +108,11 @@ export function FurnitureWindow({ api, state, placementId, open, onClose, left }
         {binErr && <p role="alert" className="note">{binErr}</p>}
       </>}
       <div className="actions">
-        <button aria-describedby="fx-unplace" disabled={busy} onClick={async () => { setBusy(true); try { await api.unplace(pl.id); onClose(); } catch { setBusy(false); } }}>이 자리에서 치우기</button>
+        <button aria-describedby="fx-unplace" disabled={busy} onClick={async () => { setBusy(true); setUnplaceErr(''); try { await api.unplace(pl.id); onClose(); } catch (e) { setUnplaceErr(msg(e)); setBusy(false); } }}>이 자리에서 치우기</button>
         <button aria-describedby="fx-toggle" onClick={() => go(on ? 'disconnect' : 'reconnect')}>{on ? '연결 끊기…' : '다시 연결…'}</button>
         <button aria-describedby="fx-delete" onClick={() => go('delete')}>삭제…</button>
       </div>
+      {unplaceErr && <p role="alert" className="note">{unplaceErr}</p>}
       <p id="fx-unplace" className="note">가구만 치워요. 도구는 그대로예요</p>
       <p id="fx-toggle" className="note">{on ? '직원들이 못 쓰게 막아요. 프로그램은 남아요' : '직원들이 다시 쓸 수 있게 차단 규칙을 빼요'}</p>
       <p id="fx-delete" className="note">{tool?.install.via === 'mcp' ? 'Claude Code에서 MCP 등록을 지워요' : '프로그램을 지워요'}</p>

@@ -1,4 +1,4 @@
-import { ROLE_KO } from './StaffWindows';
+import { ROLE_KO } from '../domain/team';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OfficeApi, OfficeState } from '../app/OfficeApi';
 import { clampIn, layoutRooms, seatIn, ROOM_HINT, type Rect } from '../domain/rooms';
