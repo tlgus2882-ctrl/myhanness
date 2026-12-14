@@ -76,7 +76,7 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
               onClick={() => setSelectedRoom(selectedRoom === room.id ? null : room.id)}
               onDoubleClick={(e) => { setSelectedRoom(room.id); open({ kind: 'room', roomId: room.id, ...(onRight(e) && { left: true as const }) }); }}>
               <span className="room-name">{room.name}</span>
-              {ROOM_HINT[room.kind] && !state.staff.some(e => e.home === room.id) && !state.placements.some(x => x.room === room.id) && <span className="room-hint" aria-hidden="true">{ROOM_HINT[room.kind]}</span>}
+              {ROOM_HINT[room.kind] && r.w >= 4 && r.h >= 3 && !state.staff.some(e => e.home === room.id) && !state.placements.some(x => x.room === room.id) && <span className="room-hint" aria-hidden="true">{ROOM_HINT[room.kind]}</span>}
               {room.kind === 'inbox' && (
                 <button className="mailbox" onClick={(e) => { e.stopPropagation(); open({ kind: 'inbox' }); }} onDoubleClick={(e) => e.stopPropagation()}>
                   📮 결재함, 결재 {state.decisions.length}건{state.decisions.length > 0 && <span className="badge-n" aria-hidden="true">{state.decisions.length}</span>}

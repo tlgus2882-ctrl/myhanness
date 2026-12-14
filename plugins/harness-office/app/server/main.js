@@ -229,7 +229,110 @@ function answerText(d, text, via) {
 		accepted: true
 	};
 }
-// src/domain/agentFile.ts
+// src/domain/rooms.ts
+var DEFAULT_ROOMS = [
+	{
+		id: "ceo",
+		name: "대표실",
+		kind: "ceo",
+		row: 0,
+		w: 8,
+		h: 6,
+		fixed: true
+	},
+	{
+		id: "advice",
+		name: "상담실",
+		kind: "advice",
+		row: 0,
+		w: 7,
+		h: 6
+	},
+	{
+		id: "review",
+		name: "검수실",
+		kind: "review",
+		row: 0,
+		w: 9,
+		h: 6
+	},
+	{
+		id: "inbox",
+		name: "결재함",
+		kind: "inbox",
+		row: 0,
+		w: 7,
+		h: 6,
+		fixed: true
+	},
+	{
+		id: "teamA",
+		name: "A팀",
+		kind: "team",
+		row: 1,
+		w: 12,
+		h: 7
+	},
+	{
+		id: "teamB",
+		name: "B팀",
+		kind: "team",
+		row: 1,
+		w: 10,
+		h: 7
+	},
+	{
+		id: "server",
+		name: "서버실",
+		kind: "server",
+		row: 1,
+		w: 6,
+		h: 7
+	},
+	{
+		id: "data",
+		name: "데이터실",
+		kind: "data",
+		row: 1,
+		w: 6,
+		h: 7
+	}
+];
+var clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+function resizeRoom(room, size) {
+	return {
+		...room,
+		w: clamp(size.w ?? room.w, 4, 20),
+		h: clamp(size.h ?? room.h, 4, 10)
+	};
+}
+function addRoom(rooms, input) {
+	const name = input.name.trim();
+	if (!name || name.length > 12) throw new Error("방 이름은 1~12자로 지어 주세요");
+	let base = name.toLowerCase().replace(/\s+/g, "-");
+	if (base in Object.prototype) base = "room-" + base;
+	let id = base;
+	for (let n = 2; rooms.some((r) => r.id === id); n++) id = `${base}${n}`;
+	return [...rooms, {
+		id,
+		name,
+		kind: input.kind,
+		row: input.row,
+		w: 8,
+		h: 6
+	}];
+}
+function workRooms(rooms, except) {
+	return rooms.filter((r) => r.kind !== "ceo" && r.kind !== "inbox" && !except?.has(r.id));
+}
+function removeRooms(rooms, ids, staffHomes, moves) {
+	if (rooms.some((r) => ids.includes(r.id) && r.fixed)) throw new Error("고정된 방은 지울 수 없어요");
+	const left = workRooms(rooms, new Set(ids));
+	if (!left.length) throw new Error("직원이 옮겨 갈 방이 남지 않아요");
+	for (const [staff, home] of Object.entries(staffHomes)) if (ids.includes(home) && !left.some((r) => r.id === moves[staff])) throw new Error(`${staff}가 갈 방을 정해 주세요`);
+	return rooms.filter((r) => !ids.includes(r.id));
+}
+// src/domain/team.ts
 var ROLE_KO = {
 	coordinator: "코디네이터",
 	operator: "오퍼레이터",
@@ -237,6 +340,68 @@ var ROLE_KO = {
 	advisor: "어드바이저",
 	reviewer: "리뷰어"
 };
+var emp = (id, role, name, model = "sonnet") => ({
+	id,
+	role,
+	name,
+	model,
+	tool: "claude-code",
+	status: "대기 중",
+	home: null,
+	at: null,
+	activity: null,
+	tools: []
+});
+function createTeam(size) {
+	const large = size === "large";
+	return {
+		size,
+		employees: [
+			emp("coordinator", "coordinator", "코디네이터"),
+			...large ? [emp("operator-a", "operator", "오퍼레이터 A"), emp("operator-b", "operator", "오퍼레이터 B")] : [],
+			...Array.from({ length: large ? 3 : 2 }, (_, i) => emp(`worker-${i + 1}`, "worker", `워커 ${i + 1}`)),
+			emp("advisor", "advisor", "어드바이저", "opus"),
+			emp("reviewer-security", "reviewer", "보안 리뷰어"),
+			emp("reviewer-design", "reviewer", "디자이너 리뷰어")
+		]
+	};
+}
+function assignRole(team, employeeId, change) {
+	if (!team.employees.some((e) => e.id === employeeId)) throw new Error(`없는 직원: ${employeeId}`);
+	return {
+		...team,
+		employees: team.employees.map((e) => e.id === employeeId ? {
+			...e,
+			...Object.fromEntries(Object.entries(change).filter(([, v]) => v !== void 0))
+		} : e)
+	};
+}
+var HOME = {
+	coordinator: "ceo",
+	advisor: "advice",
+	"operator-a": "teamA",
+	"operator-b": "teamB"
+};
+function createStaff(size) {
+	return createTeam(size).employees.filter((e) => e.role !== "worker").map((e) => {
+		const home = HOME[e.id] ?? (e.role === "reviewer" ? "review" : null);
+		return {
+			...e,
+			tool: "Claude Code",
+			model: e.model === "opus" ? "Opus" : "Sonnet",
+			home,
+			at: home
+		};
+	});
+}
+function suggestRoom(role, rooms, except) {
+	const ok = workRooms(rooms, except);
+	const has = (id) => ok.some((r) => r.id === id);
+	return (role === "reviewer" ? ["review"] : role === "advisor" ? ["advice"] : role === "operator" ? ["teamB", "teamA"] : []).find(has) ?? ok.find((r) => r.kind === "team")?.id ?? ok[0]?.id;
+}
+var canMove = (e) => e.role !== "coordinator" && e.role !== "worker";
+var removable = (staff) => staff.filter((e) => canMove(e) && !e.leaving);
+// src/domain/agentFile.ts
 var FULL = "Read, Grep, Glob, Edit, Write, Bash";
 var READ_ONLY = "Read, Grep, Glob, Bash";
 var BASE_TOOLS = {
@@ -467,109 +632,6 @@ function previewRemoveRooms(ids, moves, rooms, staff) {
 	const moved = staff.filter((e) => e.home && ids.includes(e.home));
 	return [`지울 방: ${names(ids)}`, ...moved.map((e) => `${e.name} → ${names([moves[e.id]])}`)];
 }
-// src/domain/rooms.ts
-var DEFAULT_ROOMS = [
-	{
-		id: "ceo",
-		name: "대표실",
-		kind: "ceo",
-		row: 0,
-		w: 8,
-		h: 6,
-		fixed: true
-	},
-	{
-		id: "advice",
-		name: "상담실",
-		kind: "advice",
-		row: 0,
-		w: 7,
-		h: 6
-	},
-	{
-		id: "review",
-		name: "검수실",
-		kind: "review",
-		row: 0,
-		w: 9,
-		h: 6
-	},
-	{
-		id: "inbox",
-		name: "결재함",
-		kind: "inbox",
-		row: 0,
-		w: 7,
-		h: 6,
-		fixed: true
-	},
-	{
-		id: "teamA",
-		name: "A팀",
-		kind: "team",
-		row: 1,
-		w: 12,
-		h: 7
-	},
-	{
-		id: "teamB",
-		name: "B팀",
-		kind: "team",
-		row: 1,
-		w: 10,
-		h: 7
-	},
-	{
-		id: "server",
-		name: "서버실",
-		kind: "server",
-		row: 1,
-		w: 6,
-		h: 7
-	},
-	{
-		id: "data",
-		name: "데이터실",
-		kind: "data",
-		row: 1,
-		w: 6,
-		h: 7
-	}
-];
-var clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-function resizeRoom(room, size) {
-	return {
-		...room,
-		w: clamp(size.w ?? room.w, 4, 20),
-		h: clamp(size.h ?? room.h, 4, 10)
-	};
-}
-function addRoom(rooms, input) {
-	const name = input.name.trim();
-	if (!name || name.length > 12) throw new Error("방 이름은 1~12자로 지어 주세요");
-	let base = name.toLowerCase().replace(/\s+/g, "-");
-	if (base in Object.prototype) base = "room-" + base;
-	let id = base;
-	for (let n = 2; rooms.some((r) => r.id === id); n++) id = `${base}${n}`;
-	return [...rooms, {
-		id,
-		name,
-		kind: input.kind,
-		row: input.row,
-		w: 8,
-		h: 6
-	}];
-}
-function workRooms(rooms, except) {
-	return rooms.filter((r) => r.kind !== "ceo" && r.kind !== "inbox" && !except?.has(r.id));
-}
-function removeRooms(rooms, ids, staffHomes, moves) {
-	if (rooms.some((r) => ids.includes(r.id) && r.fixed)) throw new Error("고정된 방은 지울 수 없어요");
-	const left = workRooms(rooms, new Set(ids));
-	if (!left.length) throw new Error("직원이 옮겨 갈 방이 남지 않아요");
-	for (const [staff, home] of Object.entries(staffHomes)) if (ids.includes(home) && !left.some((r) => r.id === moves[staff])) throw new Error(`${staff}가 갈 방을 정해 주세요`);
-	return rooms.filter((r) => !ids.includes(r.id));
-}
 // src/domain/shell.ts
 var SHELL_CHARS = /[;&|`$<>\\\n\r]/;
 var SHELL_MSG = "셸 기호(; & | ` $ < > \\)와 줄바꿈은 쓸 수 없어요";
@@ -744,68 +806,6 @@ function setupDecision(step) {
 function teamSizeFromText(text) {
 	return /큰|크게|large/i.test(text) ? "large" : "small";
 }
-// src/domain/team.ts
-var emp = (id, role, name, model = "sonnet") => ({
-	id,
-	role,
-	name,
-	model,
-	tool: "claude-code",
-	status: "대기 중",
-	home: null,
-	at: null,
-	activity: null,
-	tools: []
-});
-function createTeam(size) {
-	const large = size === "large";
-	return {
-		size,
-		employees: [
-			emp("coordinator", "coordinator", "코디네이터"),
-			...large ? [emp("operator-a", "operator", "오퍼레이터 A"), emp("operator-b", "operator", "오퍼레이터 B")] : [],
-			...Array.from({ length: large ? 3 : 2 }, (_, i) => emp(`worker-${i + 1}`, "worker", `워커 ${i + 1}`)),
-			emp("advisor", "advisor", "어드바이저", "opus"),
-			emp("reviewer-security", "reviewer", "보안 리뷰어"),
-			emp("reviewer-design", "reviewer", "디자이너 리뷰어")
-		]
-	};
-}
-function assignRole(team, employeeId, change) {
-	if (!team.employees.some((e) => e.id === employeeId)) throw new Error(`없는 직원: ${employeeId}`);
-	return {
-		...team,
-		employees: team.employees.map((e) => e.id === employeeId ? {
-			...e,
-			...Object.fromEntries(Object.entries(change).filter(([, v]) => v !== void 0))
-		} : e)
-	};
-}
-var HOME = {
-	coordinator: "ceo",
-	advisor: "advice",
-	"operator-a": "teamA",
-	"operator-b": "teamB"
-};
-function createStaff(size) {
-	return createTeam(size).employees.filter((e) => e.role !== "worker").map((e) => {
-		const home = HOME[e.id] ?? (e.role === "reviewer" ? "review" : null);
-		return {
-			...e,
-			tool: "Claude Code",
-			model: e.model === "opus" ? "Opus" : "Sonnet",
-			home,
-			at: home
-		};
-	});
-}
-function suggestRoom(role, rooms, except) {
-	const ok = workRooms(rooms, except);
-	const has = (id) => ok.some((r) => r.id === id);
-	return (role === "reviewer" ? ["review"] : role === "advisor" ? ["advice"] : role === "operator" ? ["teamB", "teamA"] : []).find(has) ?? ok.find((r) => r.kind === "team")?.id ?? ok[0]?.id;
-}
-var canMove = (e) => e.role !== "coordinator" && e.role !== "worker";
-var removable = (staff) => staff.filter((e) => canMove(e) && !e.leaving);
 // src/domain/tools.ts
 function toolState(id, installed, disconnected) {
 	if (!installed.includes(id)) return "uninstalled";

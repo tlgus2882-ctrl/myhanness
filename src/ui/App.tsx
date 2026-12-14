@@ -36,7 +36,7 @@ export function App({ api }: { api: OfficeApi }) {
     <>
       <TopBar api={api} state={state} zoom={zoom} setZoom={setZoom} speed={speed} setSpeed={setSpeed} open={openW} onGuide={() => setGuide(g => (g === 'menu' ? null : 'menu'))} />
       {guide === 'menu' && <GuideMenu onClose={() => setGuide(null)} onPick={(i) => setGuide(i === 'all' ? { tour: true, i: 0 } : { tour: false, i })} />}
-      {guide && guide !== 'menu' && <GuideStep key={`${guide.tour}${guide.i}`} i={guide.i} tour={guide.tour} onNext={() => setGuide({ tour: true, i: Math.min(guide.i + 1, STEPS.length - 1) })} onDone={endGuide} />}
+      {guide && guide !== 'menu' && <GuideStep key={`${guide.tour}${guide.i}`} i={guide.i} tour={guide.tour} onNext={() => setGuide({ tour: true, i: Math.min(guide.i + 1, STEPS.length - 1) })} onDone={endGuide} zoom={zoom} setupDone={state.setupStep === null} />}
       <main><OfficeView state={state} api={api} zoom={zoom} setZoom={setZoom} speed={speed} selectedRoom={selectedRoom} setSelectedRoom={setSelectedRoom} open={openW} /></main>
       <BuildMenu api={api} state={state} selectedRoom={selectedRoom} open={openW} tab={tab} setTab={setTab} />
       <ChatBar api={api} state={state} open={openW} />
