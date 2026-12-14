@@ -200,6 +200,7 @@ tests/
 | #44 Gemini 저장소 설정 승인 (`fix/gemini-trust`) | Gemini로 띄우는 직원은 저장소의 `.gemini/`·`.env` 내용을 이 컴퓨터에서 승인해야 일해요. 내용이 바뀌면 다시 물어요 |
 | #39 페르소나 2 P1 (`fix/persona2`) | Context7 앱 설치, 창 포커스, 하단 막대·팝업 가림 |
 | #40 페르소나 3 P1 (`fix/persona2`) | 설치 미리보기의 위험·바뀌는 것, 다른 이름 Context7 CVE 검사, 권한 설명, 접속 코드 안내 |
+| #38 페르소나 1 P1 (`fix/persona2`) | 시작 설정 안내·완료 알림, 쉬운 말 선택지, 직원 수 문구, 직원 설명, 빈 방 용도 |
 
 ## 다음에 할 일
 
@@ -212,9 +213,7 @@ tests/
    - Claude Code에서 `/plugin marketplace add tlgus2882-ctrl/myhanness` 뒤 `/plugin install my-harness@myhanness`, `/plugin install harness-office@myhanness`.
    - harness-office 버전은 0.1.0으로 고정돼 있어요(커밋된 테스트). 새 릴리스를 받으려면 `/plugin uninstall` → `/plugin marketplace update myhanness` → `/plugin install` 순서로 다시 설치해요.
    - 조직 카탈로그의 예전 my-harness가 겹치면 `/plugin`에서 끄기. 조직 카탈로그 자체는 Owner가 바꿔야 해요.
-3. **P1 묶음 (페르소나 테스트에서 나온 것)**
-   - [#38](https://github.com/tlgus2882-ctrl/myhanness/issues/38) 첫 사용자(페르소나 1)
-4. **개선 이슈 P2**
+3. **개선 이슈 P2**
    - [#16](https://github.com/tlgus2882-ctrl/myhanness/issues/16) 외형(디자이너 리뷰 때)
    - [#17](https://github.com/tlgus2882-ctrl/myhanness/issues/17) 작은 개선·테스트 빈자리
 

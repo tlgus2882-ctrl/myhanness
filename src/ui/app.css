@@ -69,3 +69,4 @@ main { position: relative; overflow: hidden; }
 .guide-box { position: fixed; z-index: 90; left: 50%; bottom: 80px; transform: translateX(-50%); width: min(420px, 90vw); padding: 12px 14px; background: #2a2d38; color: #f2f2f2; border-radius: 8px; box-shadow: 0 6px 24px #000c; }
 .guide-box b { color: #ffd34d; }
 .guide-btns { display: flex; justify-content: flex-end; gap: 6px; }
+.room-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: .45; font-size: 12px; pointer-events: none; text-align: center; }

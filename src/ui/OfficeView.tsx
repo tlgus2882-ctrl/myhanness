@@ -1,7 +1,7 @@
 import { ROLE_KO } from './StaffWindows';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OfficeApi, OfficeState } from '../app/OfficeApi';
-import { clampIn, layoutRooms, seatIn, type Rect } from '../domain/rooms';
+import { clampIn, layoutRooms, seatIn, ROOM_HINT, type Rect } from '../domain/rooms';
 import { toolState } from '../domain/tools';
 import { CELL, Item, Sprite } from './Sprite';
 import type { WindowSpec } from './windows';
@@ -76,6 +76,7 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
               onClick={() => setSelectedRoom(selectedRoom === room.id ? null : room.id)}
               onDoubleClick={(e) => { setSelectedRoom(room.id); open({ kind: 'room', roomId: room.id, ...(onRight(e) && { left: true as const }) }); }}>
               <span className="room-name">{room.name}</span>
+              {ROOM_HINT[room.kind] && !state.staff.some(e => e.home === room.id) && !state.placements.some(x => x.room === room.id) && <span className="room-hint">{ROOM_HINT[room.kind]}</span>}
               {room.kind === 'inbox' && (
                 <button className="mailbox" onClick={(e) => { e.stopPropagation(); open({ kind: 'inbox' }); }} onDoubleClick={(e) => e.stopPropagation()}>
                   📮 결재함, 결재 {state.decisions.length}건{state.decisions.length > 0 && <span className="badge-n" aria-hidden="true">{state.decisions.length}</span>}

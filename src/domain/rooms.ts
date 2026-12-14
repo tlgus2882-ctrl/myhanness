@@ -86,3 +86,8 @@ export function seatIn(rect: Rect, index: number): [number, number] {
   const cols = Math.max(1, Math.floor((rect.w - 1) / 3));
   return clampIn(rect, [rect.x + 1.5 + (index % cols) * 3, rect.y + 1.5 + Math.floor(index / cols) * 3]);
 }
+
+export const ROOM_HINT: Partial<Record<RoomKind, string>> = {
+  advice: '어드바이저가 일하는 방', review: '리뷰어가 결과물을 검사하는 방', team: '워커가 일하는 방',
+  server: '배포·서버 도구를 두는 방', data: 'DB·데이터 도구를 두는 방', general: '자유롭게 쓰는 방',
+};

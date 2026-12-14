@@ -6,7 +6,7 @@ import { OfficeView } from './OfficeView';
 import type { WindowSpec } from './windows';
 import { BuildMenu, type Tab } from './BuildMenu';
 import { AddRoom, RemoveRooms, RoomWindow } from './RoomWindows';
-import { ROLE_KO, AddEmployee, AddRuntime, EmployeeWindow, RemoveEmployees } from './StaffWindows';
+import { employeeTitle, AddEmployee, AddRuntime, EmployeeWindow, RemoveEmployees } from './StaffWindows';
 import { CustomToolWindow, FurnitureWindow, InstallWindow, ToolStateWindow, TrustGeminiWindow, TrustRuntimeWindow } from './ToolWindows';
 import { InboxWindow } from './InboxWindow';
 import { ChatBar } from './ChatBar';
@@ -68,7 +68,7 @@ export function titleOf(w: WindowSpec | null, s: OfficeState): { title: string }
   if (w.kind === 'install') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} 설치` };
   if (w.kind === 'toolState') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} ${{ disconnect: '연결 끊기', reconnect: '다시 연결', delete: '삭제' }[w.action]}` };
   if (w.kind === 'room') { const r = s.rooms.find(x => x.id === w.roomId); return r && { title: `🚪 ${r.name}` }; }
-  if (w.kind === 'employee') { const e = s.staff.find(x => x.id === w.employeeId); return e && { title: `${e.name} · ${ROLE_KO[e.role]}` }; }
+  if (w.kind === 'employee') { const e = s.staff.find(x => x.id === w.employeeId); return e && { title: employeeTitle(e) }; }
   if (w.kind !== 'furniture') return null;
   const p = s.placements.find(x => x.id === w.placementId);
   return p && { title: s.tools.find(t => t.id === p.toolId)?.name ?? p.toolId };
