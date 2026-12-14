@@ -1,7 +1,7 @@
 import { ROLE_KO } from './StaffWindows';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OfficeApi, OfficeState } from '../app/OfficeApi';
-import { clampIn, layoutRooms, seatIn, type Rect } from '../domain/rooms';
+import { clampIn, layoutRooms, seatIn, ROOM_HINT, type Rect } from '../domain/rooms';
 import { toolState } from '../domain/tools';
 import { CELL, Item, Sprite } from './Sprite';
 import type { WindowSpec } from './windows';
@@ -14,6 +14,9 @@ type P = [number, number];
 const clampZoom = (z: number) => Math.min(2, Math.max(0.5, z));
 const pressable = (t: EventTarget | null) => t instanceof Element && t.matches('button, a[href], select, summary, [role=button], input[type=checkbox], input[type=radio]');
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
+/** 오른쪽 절반에서 누르면 창을 왼쪽에 띄워 누른 곳을 가리지 않는다 */
+const onRight = (e: { clientX: number }) => e.clientX > window.innerWidth / 2;
 
 export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, setSelectedRoom, open }: Props) {
   const lay = useMemo(() => layoutRooms(state.rooms), [state.rooms]);
@@ -71,8 +74,9 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
               style={{ left: r.x * CELL, top: r.y * CELL, width: r.w * CELL, height: r.h * CELL }} tabIndex={0}
               onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); setSelectedRoom(room.id); } }}
               onClick={() => setSelectedRoom(selectedRoom === room.id ? null : room.id)}
-              onDoubleClick={() => { setSelectedRoom(room.id); open({ kind: 'room', roomId: room.id }); }}>
+              onDoubleClick={(e) => { setSelectedRoom(room.id); open({ kind: 'room', roomId: room.id, ...(onRight(e) && { left: true as const }) }); }}>
               <span className="room-name">{room.name}</span>
+              {ROOM_HINT[room.kind] && !state.staff.some(e => e.home === room.id) && !state.placements.some(x => x.room === room.id) && <span className="room-hint" aria-hidden="true">{ROOM_HINT[room.kind]}</span>}
               {room.kind === 'inbox' && (
                 <button className="mailbox" onClick={(e) => { e.stopPropagation(); open({ kind: 'inbox' }); }} onDoubleClick={(e) => e.stopPropagation()}>
                   📮 결재함, 결재 {state.decisions.length}건{state.decisions.length > 0 && <span className="badge-n" aria-hidden="true">{state.decisions.length}</span>}
@@ -92,7 +96,7 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
           return (
             <Item key={pl.id} className={`furniture${off ? ' off' : ''}`} label={`${nameOf(pl.toolId)} 가구, ${off ? '연결 안 됨' : state.needsAuth.includes(pl.toolId) ? '인증 필요' : '연결됨'}`}
               p={pl.at ? abs(r, pl.at) : [r.x + r.w - 1.5 - (idx % 3) * 1.6, r.y + r.h - 1.2 - Math.floor(idx / 3) * 1.4]} rect={r} zoom={zoom}
-              onClick={() => open({ kind: 'furniture', placementId: pl.id })} onDrop={(p) => api.movePlacement(pl.id, rel(r, p))}>
+              onClick={(e) => open({ kind: 'furniture', placementId: pl.id, ...(onRight(e) && { left: true as const }) })} onDrop={(p) => api.movePlacement(pl.id, rel(r, p))}>
               {nameOf(pl.toolId)}{off ? ' (연결 안 됨)' : ''}
             </Item>
           );

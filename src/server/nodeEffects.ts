@@ -10,6 +10,7 @@ import { ProjectFiles } from './files';
 import type { Runner } from './runner';
 import { startWorkProcess } from './work';
 import { scanGemini } from './geminiScan';
+import { pinnedVersion } from '../domain/pinnedVersion';
 import { addTrusted, setGeminiTrust } from './trustFile';
 
 export const SETTINGS_LOCAL = '.claude/settings.local.json';
@@ -73,6 +74,7 @@ export function nodeEffects(root: string, runner: Runner): Effects {
     trustRuntime: rt => addTrusted(root, rt),
     inspectGemini: () => scanGemini(root),
     trustGemini: fp => setGeminiTrust(root, fp),
+    installVersion: t => pinnedVersion(t.install.argv),
     async mcpStatus(id) { const r = await runner.run(['claude', 'mcp', 'get', id], { cwd: root, timeoutMs: 10_000 }); return r.code === 0 ? mcpStatusOf(r.stdout) : 'unknown'; },
     startWork: (job, on) => startWorkProcess(root, job, on),
     deliver: text => files.append(INBOX, text.replace(/\r?\n/g, ' ') + '\n'),

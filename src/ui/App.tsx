@@ -6,7 +6,7 @@ import { OfficeView } from './OfficeView';
 import type { WindowSpec } from './windows';
 import { BuildMenu, type Tab } from './BuildMenu';
 import { AddRoom, RemoveRooms, RoomWindow } from './RoomWindows';
-import { ROLE_KO, AddEmployee, AddRuntime, EmployeeWindow, RemoveEmployees } from './StaffWindows';
+import { employeeTitle, AddEmployee, AddRuntime, EmployeeWindow, RemoveEmployees } from './StaffWindows';
 import { CustomToolWindow, FurnitureWindow, InstallWindow, ToolStateWindow, TrustGeminiWindow, TrustRuntimeWindow } from './ToolWindows';
 import { InboxWindow } from './InboxWindow';
 import { ChatBar } from './ChatBar';
@@ -43,7 +43,7 @@ export function App({ api }: { api: OfficeApi }) {
       {openWindow?.kind === 'inbox' ? <InboxWindow api={api} state={state} onClose={close} open={openW} />
         : openWindow?.kind === 'log' ? <LogWindow state={state} onClose={close} />
         : openWindow?.kind === 'statusLine' ? <StatusLineWindow api={api} onClose={close} />
-        : openWindow?.kind === 'room' && win ? <RoomWindow {...ctx} roomId={openWindow.roomId} setSelected={setSelectedRoom} openTools={() => setTab('도구')} />
+        : openWindow?.kind === 'room' && win ? <RoomWindow {...ctx} left={openWindow.left} roomId={openWindow.roomId} setSelected={setSelectedRoom} openTools={() => setTab('도구')} />
         : openWindow?.kind === 'addRoom' ? <AddRoom {...ctx} />
         : openWindow?.kind === 'removeRooms' ? <RemoveRooms {...ctx} />
         : openWindow?.kind === 'addEmployee' ? <AddEmployee {...ctx} />
@@ -52,7 +52,7 @@ export function App({ api }: { api: OfficeApi }) {
         : openWindow?.kind === 'addRuntime' ? <AddRuntime {...ctx} />
         : openWindow?.kind === 'trustGemini' ? <TrustGeminiWindow {...ctx} />
         : openWindow?.kind === 'trustRuntime' ? <TrustRuntimeWindow key={openWindow.name} {...ctx} name={openWindow.name} />
-        : openWindow?.kind === 'furniture' && win ? <FurnitureWindow key={openWindow.placementId} {...ctx} placementId={openWindow.placementId} open={openW} />
+        : openWindow?.kind === 'furniture' && win ? <FurnitureWindow key={openWindow.placementId} {...ctx} left={openWindow.left} placementId={openWindow.placementId} open={openW} />
         : openWindow?.kind === 'install' ? <InstallWindow key={openWindow.toolId} {...ctx} toolId={openWindow.toolId} selectedRoom={selectedRoom} />
         : openWindow?.kind === 'toolState' ? <ToolStateWindow key={`${openWindow.toolId}:${openWindow.action}`} {...ctx} toolId={openWindow.toolId} action={openWindow.action} />
         : openWindow?.kind === 'customTool' ? <CustomToolWindow key={openWindow.request ?? ''} api={api} request={openWindow.request} onClose={close} />
@@ -68,7 +68,7 @@ export function titleOf(w: WindowSpec | null, s: OfficeState): { title: string }
   if (w.kind === 'install') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} 설치` };
   if (w.kind === 'toolState') return { title: `${s.tools.find(t => t.id === w.toolId)?.name ?? w.toolId} ${{ disconnect: '연결 끊기', reconnect: '다시 연결', delete: '삭제' }[w.action]}` };
   if (w.kind === 'room') { const r = s.rooms.find(x => x.id === w.roomId); return r && { title: `🚪 ${r.name}` }; }
-  if (w.kind === 'employee') { const e = s.staff.find(x => x.id === w.employeeId); return e && { title: `${e.name} · ${ROLE_KO[e.role]}` }; }
+  if (w.kind === 'employee') { const e = s.staff.find(x => x.id === w.employeeId); return e && { title: employeeTitle(e) }; }
   if (w.kind !== 'furniture') return null;
   const p = s.placements.find(x => x.id === w.placementId);
   return p && { title: s.tools.find(t => t.id === p.toolId)?.name ?? p.toolId };

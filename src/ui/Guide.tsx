@@ -4,7 +4,7 @@ import { useEscape } from './escape';
 
 export const SEEN_KEY = 'harness.guide.seen';
 export const STEPS: { name: string; text: string; target: string }[] = [
-  { name: '결재함', target: '.mailbox', text: '직원이 "이거 해도 될까요?" 하고 물어보는 곳이에요. 결재 건수가 쌓이면 여기를 눌러 허락하거나 거절하세요.' },
+  { name: '결재함', target: '.mailbox', text: '처음에는 여기서 시작 설정(질문 6개)부터 해요. 결재 1건을 눌러 보세요. 직원이 "이거 해도 될까요?" 하고 물어보는 곳이에요. 결재 건수가 쌓이면 여기를 눌러 허락하거나 거절하세요.' },
   { name: '직원', target: '[data-testid="employee"]', text: '일하는 AI예요. 누르면 이름·역할·하는 일을 볼 수 있고, 여기서 일을 시키거나 내보낼 수도 있어요.' },
   { name: '가구', target: '[aria-label*=" 가구"]', text: '방에 놓인 가구는 연결한 도구예요. 켜져 있으면 밝게, 꺼져 있으면 어둡게 보여요. 눌러서 연결을 관리하세요.' },
   { name: '건설 메뉴', target: 'nav[aria-label="건설 메뉴"]', text: '아래 메뉴에서 방·직원·도구를 늘려요. 방을 먼저 고르고 도구를 설치하면 그 방에 놓여요.' },

@@ -51,3 +51,8 @@ export function suggestRoom(role: Role, rooms: Room[], except?: Set<RoomId>): Ro
 
 export const canMove = (e: Employee) => e.role !== 'coordinator' && e.role !== 'worker';
 export const removable = (staff: Employee[]) => staff.filter(e => canMove(e) && !e.leaving);
+
+export const ROLE_DESC: Record<Role, string> = {
+  coordinator: '내 말을 받아 직원들에게 일을 나눠 줘요', operator: '워커 여럿에게 일을 나눠 맡기고 챙겨요',
+  worker: '코드를 쓰고 고쳐요. 일이 생기면 들어와요', advisor: '어려운 판단을 도와요', reviewer: '결과물을 보고 문제를 찾아요',
+};

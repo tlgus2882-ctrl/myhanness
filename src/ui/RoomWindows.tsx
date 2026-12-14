@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { OfficeApi, OfficeState } from '../app/OfficeApi';
-import { workRooms, type RoomKind } from '../domain/rooms';
+import { workRooms, ROOM_HINT, type RoomKind } from '../domain/rooms';
 import { suggestRoom } from '../domain/team';
 import { FormWindow } from './FormWindow';
 import { previewRemoveRooms } from '../domain/previews';
@@ -9,14 +9,15 @@ import { Window } from './Window';
 interface Ctx { api: OfficeApi; state: OfficeState; onClose: () => void }
 const kinds: [RoomKind, string][] = [['general', '일반'], ['team', '팀'], ['server', '서버'], ['data', '데이터'], ['review', '검수'], ['advice', '상담']];
 
-export function RoomWindow({ api, state, roomId, setSelected, openTools, onClose }: Ctx & { roomId: string; setSelected: (id: string | null) => void; openTools: () => void }) {
+export function RoomWindow({ api, state, roomId, setSelected, openTools, onClose, left }: Ctx & { left?: boolean; roomId: string; setSelected: (id: string | null) => void; openTools: () => void }) {
   const room = state.rooms.find(r => r.id === roomId);
   const [err, setErr] = useState('');
   if (!room) return null;
   const size = (s: { w?: number; h?: number }) => api.resizeRoom(roomId, s).catch(e => setErr(String(e.message ?? e)));
   const staff = state.staff.filter(e => e.home === roomId).length, furn = state.placements.filter(p => p.room === roomId).length;
   return (
-    <Window title={`🚪 ${room.name}`} onClose={onClose}>
+    <Window title={`🚪 ${room.name}`} onClose={onClose} left={left}>
+      {ROOM_HINT[room.kind] && !staff && !furn && <p>{ROOM_HINT[room.kind]}</p>}
       <p>직원 {staff}명 · 가구 {furn}개</p>
       {([['가로', 'w', '4~20'], ['세로', 'h', '4~10']] as const).map(([name, k, range]) => (
         <div key={k} className="field">

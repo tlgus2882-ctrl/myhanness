@@ -10,7 +10,7 @@ const at = ([x, y]: P) => ({ left: x * CELL, top: y * CELL });
 
 /** 방 안에서만 끌린다. 3px 미만이면 누르기 */
 export function Item({ p, rect, zoom, className, label, onClick, onDrop, children }: {
-  p: P; rect: Rect; zoom: number; className: string; label: string; onClick?: () => void; onDrop: (p: P) => void; children: ReactNode;
+  p: P; rect: Rect; zoom: number; className: string; label: string; onClick?: (e: React.MouseEvent) => void; onDrop: (p: P) => void; children: ReactNode;
 }) {
   const [drag, setDrag] = useState<P | null>(null);
   const moved = useRef(false);
@@ -26,7 +26,7 @@ export function Item({ p, rect, zoom, className, label, onClick, onDrop, childre
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
   };
   return (
-    <button className={className} aria-label={label} style={at(drag ?? p)} onPointerDown={down} onClick={() => { if (!moved.current) onClick?.(); }}>
+    <button className={className} aria-label={label} style={at(drag ?? p)} onPointerDown={down} onClick={(e) => { if (!moved.current) onClick?.(e); }}>
       {children}
     </button>
   );

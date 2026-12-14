@@ -20,5 +20,6 @@ export interface Effects {
   trustGemini?(fingerprint: string): Promise<void>; // Gemini 설정 지문을 이 컴퓨터(홈 파일)에 승인으로 적는다
   deliver(text: string, id: string): Promise<void>; // 받은 편지함에 한 줄 더하기
   mcpStatus?(id: string): Promise<'connected' | 'needsAuth' | 'unknown'>; // MCP 도구의 인증 상태. 없으면 확인하지 않는다
+  installVersion?(tool: ToolEntry): string | undefined; // 설치 명령에 고정된 버전. 없으면 읽지 못한 것으로 본다
   localIgnored(): Promise<boolean>; // settings.local.json이 gitignore 되어 있는가 (Mock은 true)
 }

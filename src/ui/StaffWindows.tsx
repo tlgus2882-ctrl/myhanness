@@ -6,7 +6,7 @@ import { Confirm } from './ToolWindows';
 import { THEME } from './theme';
 import type { WindowSpec } from './windows';
 import { workRooms } from '../domain/rooms';
-import { canMove, removable, suggestRoom, type Role } from '../domain/team';
+import { canMove, removable, suggestRoom, ROLE_DESC, type Role } from '../domain/team';
 import { FormWindow, type Field } from './FormWindow';
 import { previewAddEmployee, previewAddRuntime } from '../domain/previews';
 
@@ -35,6 +35,7 @@ export function AddEmployee({ api, state, onClose }: { api: OfficeApi; state: Of
 }
 
 export const ROLE_KO: Record<Role, string> = { coordinator: '코디네이터', operator: '오퍼레이터', worker: '워커', advisor: '어드바이저', reviewer: '리뷰어' };
+export const employeeTitle = (e: { name: string; role: Role }) => e.name === ROLE_KO[e.role] ? e.name : `${e.name} · ${ROLE_KO[e.role]}`;
 
 export function AddRuntime({ api, onClose }: { api: OfficeApi; onClose: () => void }) {
   const fields: Field[] = [
@@ -54,9 +55,14 @@ export function EmployeeWindow({ api, state, employeeId, open, onClose }: { api:
   const e = state.staff.find(x => x.id === employeeId);
   const [lines, setLines] = useState<string[]>([]);
   const [err, setErr] = useState('');
+  const [applying, setApplying] = useState<string[]>([]);
   useEffect(() => api.watchConsole(employeeId, setLines), [api, employeeId]);
   if (!e) return null;
   const run = (p: Promise<void>) => p.then(() => setErr(''), x => setErr(x instanceof Error ? x.message : String(x)));
+  const setTool = (toolId: string, on: boolean) => {
+    setApplying(a => [...a, toolId]);
+    void run(api.setEmployeeTool(e.id, toolId, on)).finally(() => setApplying(a => a.filter(i => i !== toolId)));
+  };
   const rt = state.runtimes.find(r => r.name === e.tool);
   const group = (st: 'connected' | 'disconnected' | 'uninstalled') => state.tools.filter(t => toolState(t.id, state.installed, state.disconnected) === st);
   const noLimit = rt && !rt.limitTools;
@@ -65,7 +71,8 @@ export function EmployeeWindow({ api, state, employeeId, open, onClose }: { api:
     void run(api.assignRole(e.id, { tool: name, model: state.runtimes.find(r => r.name === name)?.models[0] }));
   };
   return (
-    <Window title={`${e.name} · ${ROLE_KO[e.role]}`} onClose={onClose}>
+    <Window title={employeeTitle(e)} onClose={onClose}>
+      <p>{ROLE_DESC[e.role]}</p>
       <p>지금: {e.status}{e.working && <> <button onClick={() => void run(api.stopWork(e.id))}>일 멈추기</button></>}</p>
       {canMove(e)
         ? <div className="field"><label htmlFor="emp-room">일하는 방</label>
@@ -85,10 +92,11 @@ export function EmployeeWindow({ api, state, employeeId, open, onClose }: { api:
         </select></div>
       {err && <p role="alert" className="note">{err}</p>}
       <section aria-label="쓸 수 있는 도구 (MCP·CLI)"><b>쓸 수 있는 도구 (MCP·CLI)</b>
+        {!noLimit && <p className="note">모든 직원은 기본으로 Read·Grep·Glob·Bash를 써요(리뷰어 포함). 코드 직원은 Edit·Write도 써요</p>}
         <p>연결됨</p>
         {noLimit && <p className="note">{e.tool}는 직원별 도구 제한을 지원하지 않아요</p>}
         {group('connected').map(t => t.install.via === 'mcp'
-          ? <div key={t.id}><label><input type="checkbox" disabled={noLimit} checked={e.tools.includes(t.id)} onChange={x => void run(api.setEmployeeTool(e.id, t.id, x.target.checked))} /> {t.name}</label></div>
+          ? <div key={t.id}><label><input type="checkbox" disabled={noLimit || applying.includes(t.id)} checked={e.tools.includes(t.id)} onChange={x => setTool(t.id, x.target.checked)} /> {t.name}</label>{applying.includes(t.id) && <span className="note"> 적용 중…</span>}</div>
           : <div key={t.id}>{t.name} · Bash로 사용</div>)}
         <p>연결 안 됨</p>
         {group('disconnected').map(t => <div key={t.id}>{t.name} <button onClick={() => open({ kind: 'toolState', toolId: t.id, action: 'reconnect' })}>다시 연결</button></div>)}

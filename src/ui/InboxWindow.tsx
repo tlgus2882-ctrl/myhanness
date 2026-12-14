@@ -22,7 +22,7 @@ export function InboxWindow({ api, state, onClose, open }: Props) {
       {state.setupStep !== null && <p className="note">시작 설정 {state.setupStep + 1}/6</p>}
       {err && <p role="alert" className="note">{err}</p>}
       {late && <p role="alert" className="note">이미 답했어요</p>}
-      {!d ? <p>결재할 것이 없어요</p> : (
+      {!d ? <p>{state.setupStep === null ? '시작 설정을 마쳤어요. 결재할 것이 생기면 여기에 올라와요.' : '결재할 것이 없어요'}</p> : (
         <div key={d.id}>
           <p><b>{d.question}</b></p>
           {d.movedToChat && <p className="note">채팅에서 답하는 중이에요. 여기서 답하면 받은 편지함으로 보내요.</p>}
