@@ -17,7 +17,7 @@ export function ChatBar({ api, state, open }: { api: OfficeApi; state: OfficeSta
   return (
     <div className="chatbar">
       <span aria-hidden="true">🧑‍💼 {face}</span>
-      <input placeholder="코디네이터에게 말하기…" aria-label="코디네이터에게 말하기" value={text} onChange={e => setText(e.target.value)}
+      <input placeholder="코디네이터에게 말하기…" aria-label="코디네이터에게 말하기" value={text} onChange={e => { setText(e.target.value); setErr(false); }}
         onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) send(); }} />
       <button disabled={busy} onClick={send}>보내기</button>
       {err && <span role="alert" className="note">코디네이터에게 전하지 못했어요</span>}

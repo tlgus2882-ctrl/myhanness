@@ -1,6 +1,5 @@
-import type { Employee, Role } from './team';
+import { ROLE_KO, type Employee, type Role } from './team';
 
-const ROLE_KO: Record<Role, string> = { coordinator: '코디네이터', operator: '오퍼레이터', worker: '워커', advisor: '어드바이저', reviewer: '리뷰어' };
 // tools를 적으면 기본 도구가 빠지므로 함께 적는다(스파이크 07)
 const FULL = 'Read, Grep, Glob, Edit, Write, Bash', READ_ONLY = 'Read, Grep, Glob, Bash';
 const BASE_TOOLS: Record<Role, string> = { coordinator: FULL, worker: FULL, operator: FULL, reviewer: READ_ONLY, advisor: READ_ONLY };

@@ -1,12 +1,14 @@
-import { ROLE_KO } from './StaffWindows';
+import { ROLE_KO } from '../domain/team';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OfficeApi, OfficeState } from '../app/OfficeApi';
 import { clampIn, layoutRooms, seatIn, ROOM_HINT, type Rect } from '../domain/rooms';
 import { toolState } from '../domain/tools';
+import { useLeavers } from './useLeavers';
 import { CELL, Item, Sprite } from './Sprite';
 import type { WindowSpec } from './windows';
 
 interface Props {
+  onPan?: (pan: P) => void;
   state: OfficeState; api: OfficeApi; zoom: number; setZoom: (z: number) => void; speed: number;
   selectedRoom: string | null; setSelectedRoom: (id: string | null) => void; open: (w: WindowSpec) => void;
 }
@@ -18,11 +20,12 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 /** 오른쪽 절반에서 누르면 창을 왼쪽에 띄워 누른 곳을 가리지 않는다 */
 const onRight = (e: { clientX: number }) => e.clientX > window.innerWidth / 2;
 
-export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, setSelectedRoom, open }: Props) {
+export function OfficeView({ state, api, zoom, setZoom, onPan, speed, selectedRoom, setSelectedRoom, open }: Props) {
   const lay = useMemo(() => layoutRooms(state.rooms), [state.rooms]);
   const { rects, corridor } = lay, mid = corridor.y + corridor.h / 2;
   const box = useRef<HTMLDivElement>(null);
   const [pan, setPan] = useState<P>([0, 0]);
+  useEffect(() => { onPan?.(pan); }, [pan, onPan]); // 가이드 스포트라이트가 이동을 따라가게
   const zoomRef = useRef(zoom); zoomRef.current = zoom;
   const viaTab = useRef(false); // 마지막 입력이 Tab 키면 키보드 사용자: 스페이스바는 포커스된 조작 요소를 누른다(다시 그려져도 유지)
 
@@ -61,6 +64,7 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
     if (e.leaving) return [r.door, doorY(r)];
     return e.at === e.home ? deskP(e, r) : seatIn(r, byAt(e.at!).indexOf(e));
   };
+  const { leavers, gone } = useLeavers(state.staff, rects);
   const desked = state.staff.filter(e => e.home && rects[e.home]);
   const nameOf = (id: string) => state.tools.find(t => t.id === id)?.name ?? id;
 
@@ -76,7 +80,7 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
               onClick={() => setSelectedRoom(selectedRoom === room.id ? null : room.id)}
               onDoubleClick={(e) => { setSelectedRoom(room.id); open({ kind: 'room', roomId: room.id, ...(onRight(e) && { left: true as const }) }); }}>
               <span className="room-name">{room.name}</span>
-              {ROOM_HINT[room.kind] && !state.staff.some(e => e.home === room.id) && !state.placements.some(x => x.room === room.id) && <span className="room-hint" aria-hidden="true">{ROOM_HINT[room.kind]}</span>}
+              {ROOM_HINT[room.kind] && r.w >= 4 && r.h >= 3 && !state.staff.some(e => e.home === room.id) && !state.placements.some(x => x.room === room.id) && <span className="room-hint" aria-hidden="true">{ROOM_HINT[room.kind]}</span>}
               {room.kind === 'inbox' && (
                 <button className="mailbox" onClick={(e) => { e.stopPropagation(); open({ kind: 'inbox' }); }} onDoubleClick={(e) => e.stopPropagation()}>
                   📮 결재함, 결재 {state.decisions.length}건{state.decisions.length > 0 && <span className="badge-n" aria-hidden="true">{state.decisions.length}</span>}
@@ -87,8 +91,8 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
           );
         })}
         {desked.map(e => (
-          <Item key={`desk-${e.id}`} className="desk" label={`책상 (${ROLE_KO[e.role]}${desked.filter(o => o.role === e.role).length > 1 ? ` ${desked.filter(o => o.role === e.role).indexOf(e) + 1}` : ''})`} p={deskP(e, rects[e.home!])} rect={rects[e.home!]} zoom={zoom}
-            onDrop={(p) => api.setSeat(e.id, rel(rects[e.home!], p))}><span /></Item>
+          <Item key={`desk-${e.id}`} className={`desk${e.role === 'coordinator' ? ' coordinator' : ''}`} label={`책상 (${ROLE_KO[e.role]}${desked.filter(o => o.role === e.role).length > 1 ? ` ${desked.filter(o => o.role === e.role).indexOf(e) + 1}` : ''})`} p={deskP(e, rects[e.home!])} rect={rects[e.home!]} zoom={zoom}
+            onDrop={(p) => api.setSeat(e.id, rel(rects[e.home!], p))}>{e.role === 'coordinator' ? <span className="nameplate">코디네이터</span> : <span />}</Item>
         ))}
         {state.placements.filter(p => rects[p.room]).map(pl => {
           const r = rects[pl.room], off = toolState(pl.toolId, state.installed, state.disconnected) !== 'connected';
@@ -101,8 +105,9 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
             </Item>
           );
         })}
-        {state.staff.filter(e => e.at && rects[e.at]).map(e => (
-          <Sprite key={e.id} e={e} p={stand(e)} rects={rects} mid={mid} speed={speed} onClick={() => open({ kind: 'employee', employeeId: e.id })} />
+        {[...state.staff, ...leavers].filter(e => e.at && rects[e.at]).map(e => (
+          <Sprite key={e.id} e={e} p={stand(e)} rects={rects} mid={mid} speed={speed} level={state.displayLevel}
+            onClick={leavers.includes(e) ? undefined : () => open({ kind: 'employee', employeeId: e.id })} onGone={() => gone(e.id)} />
         ))}
       </div>
     </div>

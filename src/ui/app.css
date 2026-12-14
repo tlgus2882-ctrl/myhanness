@@ -36,6 +36,18 @@ main { position: relative; overflow: hidden; }
 .sprite { width: 24px; height: 36px; margin: -34px 0 0 -12px; background: transparent; z-index: 5; }
 .sprite .body { display: block; width: 16px; height: 22px; margin: 14px auto 0; background: #4f8cff; border: 2px solid #1b1d24; border-radius: 8px 8px 3px 3px; }
 .sprite.advisor .body { background: #b07cff; } .sprite.reviewer .body { background: #4fbf8a; } .sprite.coordinator .body { background: #ff9b4f; }
+.desk.coordinator { width: 64px; height: 28px; margin: -4px 0 0 -32px; background: #6b4a2b; }
+.nameplate { position: absolute; left: 50%; bottom: 1px; transform: translateX(-50%); padding: 0 3px; color: #1b1d24; background: #f2c744; border: 1px solid #1b1d24; font-size: 8px; line-height: 10px; white-space: nowrap; }
+.sprite .prop { position: absolute; left: 0; top: 0; width: 24px; height: 36px; pointer-events: none; }
+.sprite .prop::before, .sprite .prop::after { content: none; position: absolute; box-sizing: border-box; border: 1px solid #1b1d24; }
+.sprite.coordinator .prop::before { content: ''; left: 10px; top: 26px; width: 4px; height: 9px; background: #e53935; clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%); }
+.sprite.operator .prop::before { content: ''; left: 4px; top: 8px; width: 16px; height: 10px; border-width: 2px 0 0; border-radius: 8px 8px 0 0; background: #8d939f; }
+.sprite.operator .prop::after { content: ''; left: 2px; top: 16px; width: 5px; height: 7px; border-radius: 2px; background: #8d939f; }
+.sprite.worker .prop::before { content: ''; left: 5px; top: 8px; width: 14px; height: 8px; border-radius: 7px 7px 0 0; background: #f2c744; }
+.sprite.worker .prop::after { content: ''; left: 3px; top: 15px; width: 18px; height: 3px; border-radius: 1px; background: #f2c744; }
+.sprite.advisor .prop::before { content: ''; left: 4px; top: 18px; width: 16px; height: 7px; border: 0; background: radial-gradient(circle at 3.5px 3.5px, transparent 2px, #1b1d24 2px 3.5px, transparent 3.5px), radial-gradient(circle at 12.5px 3.5px, transparent 2px, #1b1d24 2px 3.5px, transparent 3.5px), linear-gradient(#1b1d24, #1b1d24) 7px 3px / 2px 1px no-repeat; }
+.sprite.reviewer .prop::before { content: ''; left: 17px; top: 28px; width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.5); }
+.sprite.reviewer .prop::after { content: ''; left: 21px; top: 34px; width: 2px; height: 5px; background: #1b1d24; transform: rotate(-40deg); }
 .sprite .icon { position: absolute; left: 50%; top: -4px; transform: translateX(-50%); font-size: 16px; }
 .sprite .bubble { display: none; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); padding: 1px 6px; color: #222222; background: #fdf6e3; border-radius: 6px; white-space: nowrap; font-size: 11px; }
 .sprite:hover .bubble, .sprite:focus-visible .bubble { display: block; }
@@ -67,6 +79,7 @@ main { position: relative; overflow: hidden; }
 .guide-menu button { text-align: left; }
 .guide-spot { position: fixed; z-index: 80; border: 2px solid #ffd34d; border-radius: 6px; box-shadow: 0 0 0 9999px #000a; pointer-events: none; }
 .guide-box { position: fixed; z-index: 90; left: 50%; bottom: 80px; transform: translateX(-50%); width: min(420px, 90vw); padding: 12px 14px; background: #2a2d38; color: #f2f2f2; border-radius: 8px; box-shadow: 0 6px 24px #000c; }
+.guide-box.top { top: 80px; bottom: auto; }
 .guide-box b { color: #ffd34d; }
 .guide-btns { display: flex; justify-content: flex-end; gap: 6px; }
 .room-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: .45; font-size: 12px; pointer-events: none; text-align: center; }

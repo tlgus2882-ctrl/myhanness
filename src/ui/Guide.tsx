@@ -25,16 +25,27 @@ export function GuideMenu({ onPick, onClose }: { onPick: (i: number | 'all') => 
   );
 }
 
-export function GuideStep({ i, tour, onNext, onDone }: { i: number; tour: boolean; onNext: () => void; onDone: () => void }) {
+const SETUP_LEAD = '처음에는 여기서 시작 설정(질문 6개)부터 해요. ';
+/** 여러 대상을 모두 감싸는 사각형. 없으면 undefined */
+export function unionRect(rs: DOMRect[]): DOMRect | undefined {
+  if (!rs.length) return undefined;
+  const l = Math.min(...rs.map(r => r.left)), t = Math.min(...rs.map(r => r.top));
+  const r = Math.max(...rs.map(r => r.left + r.width)), b = Math.max(...rs.map(r => r.top + r.height));
+  return new DOMRect(l, t, r - l, b - t);
+}
+
+export function GuideStep({ i, tour, onNext, onDone, zoom, pan, setupDone }: { i: number; tour: boolean; onNext: () => void; onDone: () => void; zoom?: number; pan?: readonly number[]; setupDone?: boolean }) {
   const s = STEPS[i];
+  const text = i === 0 && setupDone ? s.text.replace(SETUP_LEAD, '') : s.text;
   const [rect, setRect] = useState<DOMRect>();
   const primary = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => { // 대상이 없으면 스포트라이트 없이 글만
-    const measure = () => setRect(document.querySelector(s.target)?.getBoundingClientRect());
+    const measure = () => setRect(unionRect([...document.querySelectorAll(s.target)].map(e => e.getBoundingClientRect())));
     measure();
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [s.target]);
+    window.addEventListener('scroll', measure, true);
+    return () => { window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); };
+  }, [s.target, zoom, pan]);
   useEffect(() => { primary.current?.focus(); }, []);
   useEscape(onDone, 3);
   const last = i === STEPS.length - 1;
@@ -47,9 +58,9 @@ export function GuideStep({ i, tour, onNext, onDone }: { i: number; tour: boolea
   return (
     <>
       {rect && <div className="guide-spot" style={{ left: rect.left - 4, top: rect.top - 4, width: rect.width + 8, height: rect.height + 8 }} />}
-      <div className="guide-box" role="dialog" onKeyDown={trap} aria-label={tour ? `가이드 ${i + 1}/${STEPS.length} · ${s.name}` : `가이드 · ${s.name}`}>
+      <div className={rect && rect.top > window.innerHeight / 2 ? 'guide-box top' : 'guide-box'} role="dialog" onKeyDown={trap} aria-label={tour ? `가이드 ${i + 1}/${STEPS.length} · ${s.name}` : `가이드 · ${s.name}`}>
         <b>{tour ? `${i + 1}/${STEPS.length} · ` : ''}{s.name}</b>
-        <p>{s.text}</p>
+        <p>{text}</p>
         <div className="guide-btns">
           {tour ? <>
             {!last && <button onClick={onDone}>건너뛰기</button>}

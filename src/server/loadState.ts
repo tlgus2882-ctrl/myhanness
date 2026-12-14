@@ -4,9 +4,10 @@ import { initialState } from '../app/OfficeCore';
 import { ALLOWLIST } from '../domain/allowlist';
 import { isBinName } from '../domain/settingsLocal';
 import { teamRuntimes, withDefaultRuntimes } from '../domain/runtimes';
-import { setupDecision } from '../domain/setup';
+import { legacySetupDecision, setupDecision } from '../domain/setup';
 import { legacyTeamSize, LOCAL_FILE, parseLocalFile, parseTeamFile, TEAM_FILE, type TeamFileV1 } from '../domain/teamFile';
 import { mcpStatusOf, parseInstall, type ToolEntry } from '../domain/tools';
+import { parseUsageFile, USAGE_FILE } from '../domain/usage';
 import { ProjectFiles } from './files';
 import { readGeminiTrust, readTrusted } from './trustFile';
 import type { Runner } from './runner';
@@ -24,6 +25,8 @@ const installedOn = async (tools: ToolEntry[], root: string, runner: Runner) => 
   }));
   return found.filter(f => f.ok);
 };
+
+const usageOf = (text: string | null) => { const p = parseUsageFile(text ?? ''); return p ? { usage: p.usage, usageAt: p.at } : { usage: { fiveHour: null, weekly: null, context: null } }; };
 
 const CATEGORIES = ['docs', 'chat', 'code', 'deploy', 'db', 'other'];
 
@@ -66,7 +69,7 @@ export async function loadState(root: string, runner: Runner): Promise<{ state: 
   // 처음 열 때는 설치 확인에서 읽은 출력을 재사용하고, 로컬 파일이 있으면 서버가 뜬 뒤 따로 확인한다(authCheck)
   const needsAuth = detected ? mcp.filter(t => { const out = detected.find(f => f.id === t.id)?.out; return out && mcpStatusOf(out) === 'needsAuth'; }).map(t => t.id) : [];
   const state: OfficeState = {
-    ...base, trustedRuntimes: await readTrusted(root), trustedGemini: await readGeminiTrust(root), tools, installed, needsAuth, disconnected: (local?.disconnected ?? []).filter(real), usage: { fiveHour: null, weekly: null, context: null },
+    ...base, trustedRuntimes: await readTrusted(root), trustedGemini: await readGeminiTrust(root), tools, installed, needsAuth, disconnected: (local?.disconnected ?? []).filter(real), ...usageOf(await files.read(USAGE_FILE)),
     placements: team ? team.placements.filter(p => real(p.toolId)) : base.placements.filter(p => installed.includes(p.toolId)),
   };
   if (team) {
@@ -76,5 +79,6 @@ export async function loadState(root: string, runner: Runner): Promise<{ state: 
       staff: team.staff.map(e => ({ ...e, status: '대기 중', activity: null, at: e.home, working: false })),
     });
   }
+  if (legacy) state.decisions = [legacySetupDecision(legacy)];
   return { state, setupAnswers: team?.setupAnswers ?? {}, authCheck: detected ? [] : mcp.map(t => t.id) };
 }
