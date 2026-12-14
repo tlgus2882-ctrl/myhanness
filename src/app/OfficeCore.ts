@@ -420,7 +420,7 @@ export class OfficeCore implements OfficeApi {
     if (this.state.installed.includes(toolId)) throw new Error('이미 설치되어 있어요');
     const room = roomId ?? tool.home;
     this.room(room);
-    const check = checkInstall(tool); // 버전 입력이 없으면 context7은 여기서 거부된다
+    const check = checkInstall(tool, this.effects.installVersion?.(tool)); // 고정 버전을 읽는 길이 없으면 context7은 여기서 거부된다
     if (!check.ok) throw new Error(check.reason);
     const { argv } = tool.install, cmd = argv.join(' ');
     if (!tool.custom && ALLOWLIST.some(t => t.id === tool.id)) return this.pending('도구', `${tool.name} 설치`, [cmd], () => this.install(tool, room));
