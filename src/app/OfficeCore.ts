@@ -198,6 +198,7 @@ export class OfficeCore implements OfficeApi {
     if (i + 1 < SETUP.length) this.set({ teamSize, decisions: [...rest(), setupDecision(i + 1)], setupStep: i + 1 });
     else await this.commit(() => ({ teamSize, decisions: rest(), setupStep: null, progress: 0, staff: this.withTools(createStaff(teamSize ?? 'small')) }));
     note();
+    if (i + 1 >= SETUP.length) this.note('직원', `시작 설정을 마쳤어요. 직원 ${this.state.staff.length}명이 출근했어요. 워커는 일이 생기면 들어와요.`);
     return { accepted };
   }
   askDecision(input: AskInput): string {
