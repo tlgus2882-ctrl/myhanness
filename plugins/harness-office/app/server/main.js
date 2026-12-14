@@ -1792,7 +1792,7 @@ var OfficeCore = class {
 		if (this.state.installed.includes(toolId)) throw new Error("이미 설치되어 있어요");
 		const room = roomId ?? tool.home;
 		this.room(room);
-		const check = checkInstall(tool);
+		const check = checkInstall(tool, this.effects.installVersion?.(tool));
 		if (!check.ok) throw new Error(check.reason);
 		const { argv } = tool.install, cmd = argv.join(" ");
 		if (!tool.custom && ALLOWLIST.some((t) => t.id === tool.id)) return this.pending("도구", `${tool.name} 설치`, [cmd], () => this.install(tool, room));
@@ -2818,6 +2818,12 @@ function scanGemini(root) {
 		}))
 	};
 }
+// src/domain/pinnedVersion.ts
+/** 설치 명령에서 고정된 패키지 버전을 읽는다. 옵션(-로 시작)은 보지 않고, @가 맨 앞이 아닌 마지막 인자의 마지막 @ 뒤가 버전이다. */
+function pinnedVersion(argv) {
+	const pkg = argv.filter((a) => !a.startsWith("-") && a.lastIndexOf("@") > 0).at(-1);
+	return pkg?.slice(pkg.lastIndexOf("@") + 1);
+}
 // src/server/nodeEffects.ts
 var SETTINGS_LOCAL = ".claude/settings.local.json";
 var INBOX = ".claude/harness-office/inbox.txt";
@@ -2896,6 +2902,7 @@ function nodeEffects(root, runner) {
 		trustRuntime: (rt) => addTrusted(root, rt),
 		inspectGemini: () => scanGemini(root),
 		trustGemini: (fp) => setGeminiTrust(root, fp),
+		installVersion: (t) => pinnedVersion(t.install.argv),
 		async mcpStatus(id) {
 			const r = await runner.run([
 				"claude",
