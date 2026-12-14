@@ -59,6 +59,7 @@ function pinnedVersion(argv) {
 	return pkg?.slice(pkg.lastIndexOf("@") + 1);
 }
 // src/domain/installRisks.ts
+var CASK = "종류: 앱(brew cask) — 앱을 설치하고 설치 스크립트가 관리자 권한을 요청할 수 있어요";
 /** 설치 명령(argv)이 컴퓨터에 하는 일 중 위험·종류 줄. 받는 직원 줄은 상태가 필요해서 OfficeCore가 붙인다. */
 function installRisks(argv, via) {
 	if (via === "mcp") {
@@ -66,7 +67,11 @@ function installRisks(argv, via) {
 		const t = head.findIndex((a) => a === "-t" || a === "--transport");
 		const transport = t < 0 ? void 0 : head[t + 1];
 		const out = [];
-		if (sep >= 0 && sep < argv.length - 1) out.push(`⚠ Claude를 실행할 때마다 이 프로그램이 함께 떠요: ${argv.slice(sep + 1).join(" ")}`);
+		const pos = [];
+		for (let i = 3; i < head.length; i++) if (/^(-t|--transport|-s|--scope)$/.test(head[i])) i++;
+		else if (!head[i].startsWith("-")) pos.push(head[i]);
+		const program = transport === "http" || transport === "sse" ? [] : [...pos.slice(1), ...sep < 0 ? [] : argv.slice(sep + 1)];
+		if (program.length) out.push(`⚠ Claude를 실행할 때마다 이 프로그램이 함께 떠요: ${program.join(" ")}`);
 		if (transport === "http" || transport === "sse") {
 			let host = "알 수 없음";
 			try {
@@ -79,15 +84,15 @@ function installRisks(argv, via) {
 	const [mgr, , ...rest] = argv, pkg = rest.find((a) => !a.startsWith("-")) ?? "";
 	if (mgr === "brew") {
 		const parts = pkg.split("/");
-		if (parts.length === 3) return [`⚠ 제3자 저장소(${parts[0]}/${parts[1]})를 자동으로 추가해요. 그 저장소의 설치 코드가 이 컴퓨터에서 실행돼요`];
-		return [rest.includes("--cask") ? "종류: 앱(brew cask) — 앱을 설치하고 설치 스크립트가 관리자 권한을 요청할 수 있어요" : "종류: 명령줄 도구(brew)"];
+		if (parts.length === 3) return [`⚠ 제3자 저장소(${parts[0]}/${parts[1]})를 자동으로 추가해요. 그 저장소의 설치 코드가 이 컴퓨터에서 실행돼요`, ...rest.includes("--cask") ? [CASK] : []];
+		return [rest.includes("--cask") ? CASK : "종류: 명령줄 도구(brew)"];
 	}
 	if (mgr === "pipx") return ["종류: 명령줄 도구(pipx)"];
 	return ["⚠ 패키지의 설치 스크립트(postinstall 등)가 이 컴퓨터에서 실행될 수 있어요"];
 }
 /** 이름이 달라도 @upstash/context7-mcp 패키지를 쓰면 Context7 CVE 규칙을 적용한다. */
 function context7Check(argv) {
-	return argv.map((a) => a.replace(/^--?[\w-]+=/, "")).filter((a) => a.startsWith("@upstash/context7-mcp")).map((p) => checkInstall({ id: "context7" }, pinnedVersion([p]))).find((r) => !r.ok) ?? { ok: true };
+	return argv.map((a) => a.replace(/^--?[\w-]+=/, "").replace(/^npm:/, "")).filter((a) => a !== "context7-mcp" && a.includes("context7-mcp")).map((p) => checkInstall({ id: "context7" }, pinnedVersion([p]))).find((r) => !r.ok) ?? { ok: true };
 }
 // src/domain/allowlist.ts
 var cli = (id, name, category, home) => ({
