@@ -185,6 +185,7 @@ tests/
 | #41 실행 프로그램 승인 (`fix/runtime-trust`) | 완료, beta1에 머지(PR #45) → main 릴리스(PR #46). 팀 파일에서 온 다른 AI 프로그램은 이 컴퓨터에서 한 번 승인해야 실행돼요. 승인 기록은 프로젝트 밖 `~/.harness-office/trust.json`에 둬요 |
 | #44 Gemini 저장소 설정 승인 (`fix/gemini-trust`) | Gemini로 띄우는 직원은 저장소의 `.gemini/`·`.env` 내용을 이 컴퓨터에서 승인해야 일해요. 내용이 바뀌면 다시 물어요 |
 | #39 페르소나 2 P1 (`fix/persona2`) | Context7 앱 설치, 창 포커스, 하단 막대·팝업 가림 |
+| #40 페르소나 3 P1 (`fix/persona2`) | 설치 미리보기의 위험·바뀌는 것, 다른 이름 Context7 CVE 검사, 권한 설명, 접속 코드 안내 |
 
 ## 다음에 할 일
 
@@ -199,7 +200,6 @@ tests/
    - 조직 카탈로그의 예전 my-harness가 겹치면 `/plugin`에서 끄기. 조직 카탈로그 자체는 Owner가 바꿔야 해요.
 3. **P1 묶음 (페르소나 테스트에서 나온 것)**
    - [#38](https://github.com/tlgus2882-ctrl/myhanness/issues/38) 첫 사용자(페르소나 1)
-   - [#40](https://github.com/tlgus2882-ctrl/myhanness/issues/40) 보안 중시(페르소나 3)
 4. **개선 이슈 P2**
    - [#16](https://github.com/tlgus2882-ctrl/myhanness/issues/16) 외형(디자이너 리뷰 때)
    - [#17](https://github.com/tlgus2882-ctrl/myhanness/issues/17) 작은 개선·테스트 빈자리
