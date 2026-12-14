@@ -12,7 +12,7 @@ export interface Effects {
   setDeny(add: string[], remove: string[]): Promise<void>; // settings.local.json
   writeAgent(e: Employee, limitTools: boolean): Promise<void>;
   removeAgent(e: Employee): Promise<void>;
-  saveUsage?(u: Usage, at: string): Promise<void>; // usage.json에 마지막 값을 적는다. 없으면 적지 않는다
+  saveUsage?(u: Usage, at: string | null): Promise<void>; // usage.json에 마지막 값을 적는다. 없으면 적지 않는다
   save(state: OfficeState, setupAnswers: TeamFileV1['setupAnswers']): Promise<void>;
   setStatusLine?(on: boolean): Promise<void>; // settings.local.json의 statusLine. 없으면 이 환경에서는 못 건다
   startWork?(job: { employee: Employee; runtime: Runtime; task: string }, on: { line(raw: string): void; exit(r: { code: number; error?: string }): void }): { stop(): void }; // 다른 AI를 띄운다. 없으면 이 환경에서는 못 한다

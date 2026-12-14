@@ -4,6 +4,7 @@ export type HookEvent = 'UserPromptSubmit' | 'PreToolUse' | 'SubagentStart' | 'S
 export type Signal =
   | { kind: 'hook'; event: HookEvent; session: string; agentId?: string; agentType?: string; tool?: string; input?: Record<string, string> }
   | { kind: 'usage'; fiveHour: number | null; weekly: number | null; context: number | null }
+  | { kind: 'context'; context: number } // 상태줄이 없을 때 Stop 훅이 대화 기록으로 계산한 값
   | { kind: 'delivered'; ids: string[] }
   | { kind: 'delivered'; count: number };
 type Hook = Extract<Signal, { kind: 'hook' }>;
@@ -20,6 +21,7 @@ export function parseSignal(x: unknown): Signal | null {
     const { fiveHour, weekly, context } = x;
     return pct(fiveHour) && pct(weekly) && pct(context) ? { kind: 'usage', fiveHour, weekly, context } as Signal : null;
   }
+  if (x.kind === 'context') return typeof x.context === 'number' && x.context >= 0 && x.context <= 100 ? { kind: 'context', context: x.context } : null;
   if (x.kind === 'delivered' && x.ids === undefined) {
     return typeof x.count === 'number' && Number.isInteger(x.count) && x.count >= 1 && x.count <= 1000 ? { kind: 'delivered', count: x.count } : null;
   }
