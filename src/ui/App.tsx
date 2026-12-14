@@ -19,11 +19,12 @@ import './app.css';
 export function App({ api }: { api: OfficeApi }) {
   const state = useOffice(api);
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<[number, number]>([0, 0]);
   const [speed, setSpeed] = useState(1);
   const [openWindow, setOpenWindow] = useState<WindowSpec | null>(null); // 한 번에 창 하나
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('도구');
-  const [guide, setGuide] = useState<GuideState>(() => { try { return localStorage.getItem(SEEN_KEY) ? null : { tour: true, i: 0 }; } catch { return null; } }) // 저장소를 못 읽으면 본 걸로 친다;
+  const [guide, setGuide] = useState<GuideState>(() => { try { return localStorage.getItem(SEEN_KEY) ? null : { tour: true, i: 0 }; } catch { return null; } }); // 저장소를 못 읽으면 본 걸로 친다
   const endGuide = () => { setGuide(null); try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* 저장 실패해도 닫힌다 */ } };
   useEscape(() => setSelectedRoom(null), 1, selectedRoom !== null); // 창·가이드가 위층이라 먼저 닫힌다
   const win = state ? titleOf(openWindow, state) : null;
@@ -36,8 +37,8 @@ export function App({ api }: { api: OfficeApi }) {
     <>
       <TopBar api={api} state={state} zoom={zoom} setZoom={setZoom} speed={speed} setSpeed={setSpeed} open={openW} onGuide={() => setGuide(g => (g === 'menu' ? null : 'menu'))} />
       {guide === 'menu' && <GuideMenu onClose={() => setGuide(null)} onPick={(i) => setGuide(i === 'all' ? { tour: true, i: 0 } : { tour: false, i })} />}
-      {guide && guide !== 'menu' && <GuideStep key={`${guide.tour}${guide.i}`} i={guide.i} tour={guide.tour} onNext={() => setGuide({ tour: true, i: Math.min(guide.i + 1, STEPS.length - 1) })} onDone={endGuide} />}
-      <main><OfficeView state={state} api={api} zoom={zoom} setZoom={setZoom} speed={speed} selectedRoom={selectedRoom} setSelectedRoom={setSelectedRoom} open={openW} /></main>
+      {guide && guide !== 'menu' && <GuideStep key={`${guide.tour}${guide.i}`} i={guide.i} tour={guide.tour} onNext={() => setGuide({ tour: true, i: Math.min(guide.i + 1, STEPS.length - 1) })} onDone={endGuide} zoom={zoom} pan={pan} setupDone={state.setupStep === null} />}
+      <main><OfficeView onPan={setPan} state={state} api={api} zoom={zoom} setZoom={setZoom} speed={speed} selectedRoom={selectedRoom} setSelectedRoom={setSelectedRoom} open={openW} /></main>
       <BuildMenu api={api} state={state} selectedRoom={selectedRoom} open={openW} tab={tab} setTab={setTab} />
       <ChatBar api={api} state={state} open={openW} />
       {openWindow?.kind === 'inbox' ? <InboxWindow api={api} state={state} onClose={close} open={openW} />

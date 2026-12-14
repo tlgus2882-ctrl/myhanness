@@ -1,6 +1,6 @@
 // 사용: node open.mjs <프로젝트 폴더> — 마지막 줄이 열 주소다.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,7 +26,8 @@ let url = await tryExisting(), child;
 if (!url) {
   mkdirSync(join(root, '.claude/harness-office'), { recursive: true });
   const log = join(root, '.claude/harness-office/server.log'); // 서버가 못 뜰 때 이유를 보여 주려고 오류를 남긴다
-  child = spawn(process.execPath, [main, '--project', root], { detached: true, stdio: ['ignore', 'ignore', openSync(log, 'w')] });
+  rmSync(log, { force: true }); // 링크를 따라가 다른 파일을 비우지 않게 지우고 새로 만든다
+  child = spawn(process.execPath, [main, '--project', root], { detached: true, stdio: ['ignore', 'ignore', openSync(log, 'wx')] });
   child.unref();
   let exited = false;
   child.on('exit', () => { exited = true; });

@@ -30,3 +30,9 @@ export function setupDecision(step: number): Decision {
 export function teamSizeFromText(text: string): TeamSize {
   return /큰|크게|large/i.test(text) ? 'large' : 'small';
 }
+
+export function legacySetupDecision(size: TeamSize): Decision {
+  return createDecision({ id: 'legacy-setup', question: `이전 하네스 설정(${size === 'large' ? '큰' : '작은'} 구성)으로 시작 설정을 건너뛰었어요`, cards: [
+    { id: 'keep', label: '그대로 쓰기' },
+    { id: 'redo', label: '시작 설정 다시 하기', detail: '질문 6개를 처음부터 답해요. 지금 직원은 다시 만들어져요' }], risky: false, source: 'app', legacySetup: true });
+}

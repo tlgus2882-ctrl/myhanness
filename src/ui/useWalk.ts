@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { route, type Rect } from '../domain/rooms';
+import { clampIn, route, type Rect } from '../domain/rooms';
 
 type P = [number, number];
 const SPEED = 4; // 칸/초
@@ -12,6 +12,9 @@ export function walkPath(from: string | null, to: string | null, rects: Record<s
 /** 지금 이 점이 들어 있는 방(복도면 null) */
 export const roomAt = (rects: Record<string, Rect>, [x, y]: P): string | null =>
   Object.keys(rects).find(id => x >= rects[id].x && x <= rects[id].x + rects[id].w && y >= rects[id].y && y <= rects[id].y + rects[id].h) ?? null;
+/** 쉬는 직원이 방이 줄어 방 밖에 서 있게 되면 이전 방 안쪽으로 당긴다 */
+export const startPoint = (cur: P, prevRoom: string | null, rects: Record<string, Rect>, resting: boolean): P =>
+  resting && roomAt(rects, cur) === null && prevRoom && rects[prevRoom] ? clampIn(rects[prevRoom], cur) : cur;
 /** 걷는 도중 자리만 바뀌면 남은 길은 두고 마지막 점만 바꾼다 */
 export const retarget = (pts: P[], p: P): P[] => [...pts.slice(0, -1), p];
 
@@ -22,6 +25,7 @@ export function useWalk(room: string | null, p: P, rects: Record<string, Rect>, 
   const [doneKey, setDoneKey] = useState(key);
   const live = useRef({ rects, mid, speed, p, key }); live.current = { rects, mid, speed, p, key };
   const cur = useRef<P>(p);
+  const prevRoom = useRef(room);
   const w = useRef<{ pts: P[]; i: number; raf: number; last: number | null }>({ pts: [p], i: 1, raf: 0, last: null });
 
   const kick = () => {
@@ -30,6 +34,7 @@ export function useWalk(room: string | null, p: P, rects: Record<string, Rect>, 
     const instant = typeof requestAnimationFrame !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (instant) { s.i = s.pts.length; cur.current = s.pts.at(-1)!; setPos(cur.current); setDoneKey(live.current.key); return; }
     const step = (t: number) => {
+      if (live.current.speed <= 0) { s.raf = 0; s.last = null; return; } // 일시정지: 루프를 멈추고 속도가 오르면 다시 시작
       const dt = s.last === null ? 0 : (t - s.last) / 1000; s.last = t;
       let left = dt * SPEED * live.current.speed;
       while (s.i < s.pts.length && left > 0) {
@@ -44,6 +49,8 @@ export function useWalk(room: string | null, p: P, rects: Record<string, Rect>, 
 
   useEffect(() => { // 방이 바뀜: 새 길
     const { rects: rs, mid: m, p: dest } = live.current;
+    cur.current = startPoint(cur.current, prevRoom.current, rs, w.current.i >= w.current.pts.length); prevRoom.current = room;
+    setPos(cur.current);
     w.current.pts = walkPath(roomAt(rs, cur.current), room, rs, m, dest); w.current.i = 0; // 출발은 지금 서 있는 곳
     kick();
   }, [room]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -52,6 +59,7 @@ export function useWalk(room: string | null, p: P, rects: Record<string, Rect>, 
     if (s.i < s.pts.length) s.pts = retarget(s.pts, p); else { s.pts = [p]; s.i = 0; }
     kick();
   }, [p[0], p[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (speed > 0 && w.current.i < w.current.pts.length) kick(); }, [speed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => cancelAnimationFrame(w.current.raf), []);
   return { pos, done: doneKey === key };
 }

@@ -190,6 +190,18 @@ export class OfficeCore implements OfficeApi {
       note();
       return { accepted };
     }
+    if (d.legacySetup) {
+      if (decision.answer!.cardId === 'redo') { // 새 프로젝트를 처음 연 것과 같은 시작 설정으로(직원 파일은 pre에서 지운다)
+        const { teamSize, staff, setupStep, decisions, progress } = initialState({});
+        for (const e of this.state.staff) if (e.role !== 'coordinator') await this.stopWork(e.id);
+        await this.commit(() => ({ teamSize, staff: this.withTools(staff), setupStep, decisions: [...rest(), ...decisions], progress }), async () => {
+          for (const e of this.state.staff.filter(x => x.role !== 'coordinator' && this.limits(x))) await this.effects.removeAgent(e);
+        });
+        this.setupAnswers = {}; // 저장이 실패하면 답을 그대로 둔다
+      } else this.set({ decisions: rest() });
+      note();
+      return { accepted };
+    }
     const i = SETUP.findIndex(s => `setup-${s.id}` === id);
     if (i < 0) { this.set({ decisions: rest() }); note(); return { accepted }; }
     const a = decision.answer!;
@@ -328,7 +340,13 @@ export class OfficeCore implements OfficeApi {
   }
   /** 훅·사용량·전달됨 신호. 저장하지 않는다 */
   signal(s: Signal) {
-    if (s.kind === 'usage') this.set({ usage: { fiveHour: s.fiveHour, weekly: s.weekly, context: s.context } }, false);
+    if (s.kind === 'usage') {
+      const prev = this.state.usage, usage = { fiveHour: s.fiveHour, weekly: s.weekly, context: s.context }, at = new Date().toISOString();
+      this.set({ usage, usageAt: at }, false);
+      if (prev.fiveHour !== s.fiveHour || prev.weekly !== s.weekly || prev.context !== s.context) {
+        this.effects.saveUsage?.(usage, at).catch(e => this.note('도구', `사용량을 저장하지 못했어요: ${(e as Error).message}`, false));
+      }
+    }
     else if (s.kind === 'delivered') {
       let left = 'count' in s ? s.count : 0; // count: 편지함 순서(FIFO)대로 가장 오래된 대기 중 말부터
       const hit = (e: LogEntry) => ('ids' in s ? !!e.id && s.ids.includes(e.id) : e.waiting === true && left-- > 0);

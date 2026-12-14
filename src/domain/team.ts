@@ -1,5 +1,6 @@
 export type TeamSize = 'small' | 'large';
 export type Role = 'coordinator' | 'operator' | 'worker' | 'advisor' | 'reviewer';
+export const ROLE_KO: Record<Role, string> = { coordinator: '코디네이터', operator: '오퍼레이터', worker: '워커', advisor: '어드바이저', reviewer: '리뷰어' };
 import { workRooms, type Room, type RoomId } from './rooms';
 
 export type Model = string;
