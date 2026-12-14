@@ -651,7 +651,7 @@ var SETUP = [
 			{
 				id: "template",
 				label: "템플릿으로 시작",
-				detail: "기본 하네스로 바로 시작",
+				detail: "AI 팀이 일하는 규칙 모음(하네스)을 기본값으로 바로 시작",
 				recommended: true
 			},
 			{
@@ -686,11 +686,12 @@ var SETUP = [
 		cards: [{
 			id: "poc",
 			label: "PoC",
-			detail: "최소 기능, 빠르게 확인"
+			detail: "작게 빨리 만들어 확인해요 (처음이면 추천)",
+			recommended: true
 		}, {
 			id: "enterprise",
 			label: "엔터프라이즈",
-			detail: "클린 아키텍처, DDD"
+			detail: "오래 키울 큰 프로젝트용, 구조를 꼼꼼히 나눠요(클린 아키텍처·DDD)"
 		}]
 	},
 	{
@@ -699,12 +700,12 @@ var SETUP = [
 		cards: [{
 			id: "small",
 			label: "작은 구성",
-			detail: "직원 6명",
+			detail: "상주 4명 + 일이 생기면 오는 워커 2명",
 			recommended: true
 		}, {
 			id: "large",
 			label: "큰 구성",
-			detail: "직원 9명, 오퍼레이터 포함"
+			detail: "상주 6명(워커 여럿을 나눠 맡는 오퍼레이터 2명 포함) + 워커 3명"
 		}]
 	},
 	{
@@ -713,12 +714,12 @@ var SETUP = [
 		cards: [{
 			id: "private",
 			label: "개인 비공개 · 브랜치 보호",
-			detail: "PR 체크 통과 + 최신 상태 필수",
+			detail: "검사를 통과한 변경만 main에 합쳐요(브랜치 보호)",
 			recommended: true
 		}, {
 			id: "org",
 			label: "조직 공개 · 머지 큐",
-			detail: "여러 사람이 함께 머지"
+			detail: "여러 사람의 변경을 차례로 합쳐요(머지 큐)"
 		}]
 	},
 	{
@@ -1498,6 +1499,7 @@ var OfficeCore = class {
 			staff: this.withTools(createStaff(teamSize ?? "small"))
 		}));
 		note();
+		if (i + 1 >= SETUP.length) this.note("직원", `시작 설정을 마쳤어요. 직원 ${this.state.staff.length}명이 출근했어요. 워커는 일이 생기면 들어와요.`);
 		return { accepted };
 	}
 	askDecision(input) {
