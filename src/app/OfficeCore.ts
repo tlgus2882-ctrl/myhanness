@@ -190,6 +190,17 @@ export class OfficeCore implements OfficeApi {
       note();
       return { accepted };
     }
+    if (d.legacySetup) {
+      if (decision.answer!.cardId === 'redo') { // 새 프로젝트를 처음 연 것과 같은 시작 설정으로(직원 파일은 pre에서 지운다)
+        const { teamSize, staff, setupStep, decisions, progress } = initialState({});
+        this.setupAnswers = {};
+        await this.commit(() => ({ teamSize, staff: this.withTools(staff), setupStep, decisions: [...rest(), ...decisions], progress }), async () => {
+          for (const e of this.state.staff.filter(x => x.role !== 'coordinator' && this.limits(x))) await this.effects.removeAgent(e);
+        });
+      } else this.set({ decisions: rest() });
+      note();
+      return { accepted };
+    }
     const i = SETUP.findIndex(s => `setup-${s.id}` === id);
     if (i < 0) { this.set({ decisions: rest() }); note(); return { accepted }; }
     const a = decision.answer!;

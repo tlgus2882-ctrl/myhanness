@@ -4,7 +4,7 @@ import { initialState } from '../app/OfficeCore';
 import { ALLOWLIST } from '../domain/allowlist';
 import { isBinName } from '../domain/settingsLocal';
 import { teamRuntimes, withDefaultRuntimes } from '../domain/runtimes';
-import { setupDecision } from '../domain/setup';
+import { legacySetupDecision, setupDecision } from '../domain/setup';
 import { legacyTeamSize, LOCAL_FILE, parseLocalFile, parseTeamFile, TEAM_FILE, type TeamFileV1 } from '../domain/teamFile';
 import { mcpStatusOf, parseInstall, type ToolEntry } from '../domain/tools';
 import { parseUsageFile, USAGE_FILE } from '../domain/usage';
@@ -79,5 +79,6 @@ export async function loadState(root: string, runner: Runner): Promise<{ state: 
       staff: team.staff.map(e => ({ ...e, status: '대기 중', activity: null, at: e.home, working: false })),
     });
   }
+  if (legacy) state.decisions = [legacySetupDecision(legacy)];
   return { state, setupAnswers: team?.setupAnswers ?? {}, authCheck: detected ? [] : mcp.map(t => t.id) };
 }
