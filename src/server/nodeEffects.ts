@@ -72,7 +72,7 @@ export function nodeEffects(root: string, runner: Runner): Effects {
       await files.write(TEAM_FILE, json(team));
       await files.write(LOCAL_FILE, json(local));
     },
-    saveUsage: u => files.write(USAGE_FILE, json({ version: 1, ...u })),
+    saveUsage: (u, at) => files.write(USAGE_FILE, json({ version: 1, ...u, at })),
     trustRuntime: rt => addTrusted(root, rt),
     inspectGemini: () => scanGemini(root),
     trustGemini: fp => setGeminiTrust(root, fp),

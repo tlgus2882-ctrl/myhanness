@@ -25,9 +25,9 @@ export function TopBar({ api, state, zoom, setZoom, speed, setSpeed, onGuide, op
       <span className="group">
         {[1, 2, 4].map((s) => <button key={s} className={s === speed ? 'on' : ''} aria-pressed={s === speed} onClick={() => setSpeed(s)}>{s}x</button>)}
       </span>
-      <Meter icon="⚡" label="5시간 남은 양" used={usage.fiveHour} title={meterTitle('fiveHour', usage.fiveHour, usage.at ?? null, new Date())} open={go('fiveHour')} />
-      <Meter icon="🗓" label="주간 남은 양" used={usage.weekly} title={meterTitle('weekly', usage.weekly, usage.at ?? null, new Date())} open={go('weekly')} />
-      <Meter icon="🧠" label="컨텍스트 남은 양" used={usage.context} title={meterTitle('context', usage.context, usage.at ?? null, new Date())} open={go('context')} />
+      <Meter icon="⚡" label="5시간 남은 양" used={usage.fiveHour} title={meterTitle('fiveHour', usage.fiveHour, state.usageAt ?? null, new Date())} open={go('fiveHour')} />
+      <Meter icon="🗓" label="주간 남은 양" used={usage.weekly} title={meterTitle('weekly', usage.weekly, state.usageAt ?? null, new Date())} open={go('weekly')} />
+      <Meter icon="🧠" label="컨텍스트 남은 양" used={usage.context} title={meterTitle('context', usage.context, state.usageAt ?? null, new Date())} open={go('context')} />
       <span className="stages">
         {state.stages.map((s) => <span key={s} className={s === state.stage ? 'now' : ''}>{s === state.stage && state.progress !== null ? `${s} ${state.progress}%` : s}</span>)}
       </span>

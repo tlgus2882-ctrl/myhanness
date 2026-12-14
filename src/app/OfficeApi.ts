@@ -5,13 +5,13 @@ import type { Runtime } from '../domain/runtimes';
 import type { Employee, Role, TeamSize } from '../domain/team';
 import type { Placement, ToolEntry } from '../domain/tools';
 
-export interface Usage { fiveHour: number | null; weekly: number | null; context: number | null; at?: string | null } // 쓴 %, null=알 수 없음
+export interface Usage { fiveHour: number | null; weekly: number | null; context: number | null } // 쓴 %, null=알 수 없음
 export interface Pending { approvalId: string; title: string; preview: string[]; warn?: string; confirm?: true } // "바뀔 것". confirm이면 화면이 체크를 받은 뒤에만 실행한다
 export interface OfficeState {
   teamSize: TeamSize | null; rooms: Room[]; staff: Employee[];
   tools: ToolEntry[]; installed: string[]; disconnected: string[]; needsAuth: string[]; /* 저장하지 않는다 */ placements: Placement[];
   runtimes: Runtime[]; trustedRuntimes: { name: string; argv: string[] }[]; /* 이 컴퓨터에서 승인한 것. 저장하지 않는다 */ trustedGemini: string | null; /* 승인한 Gemini 설정 지문. 저장하지 않는다 */ decisions: Decision[]; setupStep: number | null; // null = 끝남
-  stage: string; stages: string[]; progress: number | null; usage: Usage;
+  stage: string; stages: string[]; progress: number | null; usage: Usage; usageAt?: string | null; /* 사용량을 받은 시각(ISO) */
   displayLevel: 1 | 2 | 3; availableLevels: (1 | 2 | 3)[]; log: LogEntry[];
 }
 /**

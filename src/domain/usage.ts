@@ -6,12 +6,12 @@ export const USAGE_FILE = '.claude/harness-office/usage.json';
 const pct = (v: unknown): v is number | null => v === null || (typeof v === 'number' && v >= 0 && v <= 100);
 
 /** 깨졌거나 모양이 틀리면 null */
-export function parseUsageFile(text: string): Usage | null {
+export function parseUsageFile(text: string): { usage: Usage; at: string | null } | null {
   try {
     const j = JSON.parse(text);
     if (j?.version !== 1 || !pct(j.fiveHour) || !pct(j.weekly) || !pct(j.context)) return null;
     if (j.at !== null && typeof j.at !== 'string') return null;
-    return { fiveHour: j.fiveHour, weekly: j.weekly, context: j.context, at: j.at };
+    return { usage: { fiveHour: j.fiveHour, weekly: j.weekly, context: j.context }, at: j.at };
   } catch { return null; }
 }
 

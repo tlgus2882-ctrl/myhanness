@@ -3,7 +3,7 @@ import { meterTitle, parseUsageFile } from '../../src/domain/usage';
 
 const ok = { version: 1, fiveHour: 38, weekly: null, context: 22, at: '2026-12-14T01:00:00.000Z' };
 describe('parseUsageFile', () => {
-  it('정상', () => expect(parseUsageFile(JSON.stringify(ok))).toEqual({ fiveHour: 38, weekly: null, context: 22, at: ok.at }));
+  it('정상', () => expect(parseUsageFile(JSON.stringify(ok))).toEqual({ usage: { fiveHour: 38, weekly: null, context: 22 }, at: ok.at }));
   it.each([['깨진 JSON', '{'], ['version 다름', JSON.stringify({ ...ok, version: 2 })], ['150', JSON.stringify({ ...ok, fiveHour: 150 })], ['문자열', JSON.stringify({ ...ok, weekly: '5' })]])('%s → null', (_, t) => expect(parseUsageFile(t)).toBeNull());
 });
 describe('meterTitle', () => {

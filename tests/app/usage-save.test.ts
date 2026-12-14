@@ -12,7 +12,7 @@ it('신호에 at을 채우고 값이 바뀔 때만 저장', async () => {
   const saveUsage = vi.fn(async () => {});
   const c = make(saveUsage);
   c.signal(u(10));
-  expect((await c.getState()).usage.at).toMatch(/^\d{4}-/);
+  expect((await c.getState()).usageAt).toMatch(/^\d{4}-/);
   expect(saveUsage).toHaveBeenCalledTimes(1);
   c.signal(u(10));
   expect(saveUsage).toHaveBeenCalledTimes(1);
