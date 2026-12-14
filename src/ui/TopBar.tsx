@@ -23,6 +23,7 @@ export function TopBar({ api, state, zoom, setZoom, speed, setSpeed, onGuide, op
     <header className="topbar">
       <time aria-label="지금 시각" className="clock">{now}</time>
       <span className="group">
+        <button className={speed === 0 ? 'on' : ''} aria-label="일시정지" title="화면 속 걷기만 멈춰요. 일은 계속돼요" aria-pressed={speed === 0} onClick={() => setSpeed(0)}>⏸</button>
         {[1, 2, 4].map((s) => <button key={s} className={s === speed ? 'on' : ''} aria-pressed={s === speed} onClick={() => setSpeed(s)}>{s}x</button>)}
       </span>
       <Meter icon="⚡" label="5시간 남은 양" used={usage.fiveHour} title={meterTitle('fiveHour', usage.fiveHour, state.usageAt ?? null, new Date())} open={go('fiveHour')} />

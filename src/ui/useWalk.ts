@@ -34,6 +34,7 @@ export function useWalk(room: string | null, p: P, rects: Record<string, Rect>, 
     const instant = typeof requestAnimationFrame !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (instant) { s.i = s.pts.length; cur.current = s.pts.at(-1)!; setPos(cur.current); setDoneKey(live.current.key); return; }
     const step = (t: number) => {
+      if (live.current.speed <= 0) { s.raf = 0; s.last = null; return; } // 일시정지: 루프를 멈추고 속도가 오르면 다시 시작
       const dt = s.last === null ? 0 : (t - s.last) / 1000; s.last = t;
       let left = dt * SPEED * live.current.speed;
       while (s.i < s.pts.length && left > 0) {
@@ -58,6 +59,7 @@ export function useWalk(room: string | null, p: P, rects: Record<string, Rect>, 
     if (s.i < s.pts.length) s.pts = retarget(s.pts, p); else { s.pts = [p]; s.i = 0; }
     kick();
   }, [p[0], p[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (speed > 0 && w.current.i < w.current.pts.length) kick(); }, [speed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => cancelAnimationFrame(w.current.raf), []);
   return { pos, done: doneKey === key };
 }

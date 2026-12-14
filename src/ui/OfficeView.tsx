@@ -87,8 +87,8 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
           );
         })}
         {desked.map(e => (
-          <Item key={`desk-${e.id}`} className="desk" label={`책상 (${ROLE_KO[e.role]}${desked.filter(o => o.role === e.role).length > 1 ? ` ${desked.filter(o => o.role === e.role).indexOf(e) + 1}` : ''})`} p={deskP(e, rects[e.home!])} rect={rects[e.home!]} zoom={zoom}
-            onDrop={(p) => api.setSeat(e.id, rel(rects[e.home!], p))}><span /></Item>
+          <Item key={`desk-${e.id}`} className={`desk${e.role === 'coordinator' ? ' coordinator' : ''}`} label={`책상 (${ROLE_KO[e.role]}${desked.filter(o => o.role === e.role).length > 1 ? ` ${desked.filter(o => o.role === e.role).indexOf(e) + 1}` : ''})`} p={deskP(e, rects[e.home!])} rect={rects[e.home!]} zoom={zoom}
+            onDrop={(p) => api.setSeat(e.id, rel(rects[e.home!], p))}>{e.role === 'coordinator' ? <span className="nameplate">코디네이터</span> : <span />}</Item>
         ))}
         {state.placements.filter(p => rects[p.room]).map(pl => {
           const r = rects[pl.room], off = toolState(pl.toolId, state.installed, state.disconnected) !== 'connected';
@@ -102,7 +102,7 @@ export function OfficeView({ state, api, zoom, setZoom, speed, selectedRoom, set
           );
         })}
         {state.staff.filter(e => e.at && rects[e.at]).map(e => (
-          <Sprite key={e.id} e={e} p={stand(e)} rects={rects} mid={mid} speed={speed} onClick={() => open({ kind: 'employee', employeeId: e.id })} />
+          <Sprite key={e.id} e={e} p={stand(e)} rects={rects} mid={mid} speed={speed} level={state.displayLevel} onClick={() => open({ kind: 'employee', employeeId: e.id })} />
         ))}
       </div>
     </div>

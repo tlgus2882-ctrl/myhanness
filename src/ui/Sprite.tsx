@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { clampIn, type Rect } from '../domain/rooms';
-import { ACTIVITY_ICON, ROLE_KO, type Employee } from '../domain/team';
+import { ACTIVITY_ICON, ROLE_KO, type Activity, type Employee } from '../domain/team';
 import { useWalk } from './useWalk';
 
+export const ISSUE_EVENTS: Activity[] = ['ask', 'done', 'fail'];
 export const CELL = 32;
 type P = [number, number];
 const at = ([x, y]: P) => ({ left: x * CELL, top: y * CELL });
@@ -31,14 +32,15 @@ export function Item({ p, rect, zoom, className, label, onClick, onDrop, childre
   );
 }
 
-export function Sprite({ e, p, rects, mid, speed, onClick }: { e: Employee; p: P; rects: Record<string, Rect>; mid: number; speed: number; onClick: () => void }) {
+export function Sprite({ e, p, rects, mid, speed, level, onClick }: { e: Employee; p: P; rects: Record<string, Rect>; mid: number; speed: number; level: 1 | 2 | 3; onClick: () => void }) {
   const { pos, done } = useWalk(e.at, p, rects, mid, speed);
   if (e.leaving && done) return null; // 문 밖으로 나간 뒤 사라진다
   return (
     <button data-testid="employee" className={`sprite ${e.role}`} aria-label={`${e.name}, ${ROLE_KO[e.role]}, ${e.status}`} style={at(pos)} onClick={onClick}>
-      {e.activity && <span className="icon">{ACTIVITY_ICON[e.activity]}</span>}
+      {e.activity && (level > 1 || ISSUE_EVENTS.includes(e.activity)) && <span className="icon">{ACTIVITY_ICON[e.activity]}</span>}
       <span className="bubble">{e.status}</span>
       <span className="body" />
+      <span className="prop" />
     </button>
   );
 }
